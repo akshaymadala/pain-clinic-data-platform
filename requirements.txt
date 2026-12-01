@@ -1,0 +1,9 @@
+pandas>=2.2
+numpy>=1.26
+pyyaml>=6.0
+duckdb>=1.1
+dbt-core>=1.10,<2
+dbt-duckdb>=1.10
+# Optional, for WAREHOUSE=snowflake / DBT_TARGET=snowflake
+# snowflake-connector-python[pandas]>=3.12
+# dbt-snowflake>=1.10

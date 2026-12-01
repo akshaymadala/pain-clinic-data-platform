@@ -1,0 +1,7 @@
+practice_id,practice_name,region,state,source_system,joined_resolve_date
+GA-ATL-N,North Atlanta Spine & Pain,Georgia,GA,eClinicalWorks,2023-01-15
+GA-ATL-S,South Metro Pain Center,Georgia,GA,eClinicalWorks,2023-06-01
+GA-SAV,Coastal Pain & Wellness,Georgia,GA,eClinicalWorks,2024-03-01
+TN-MEM,Mid-South Neurospine,Tennessee,TN,AdvancedMD,2022-09-01
+MS-SOU,DeSoto Pain Specialists,Mississippi,MS,AdvancedMD,2024-08-15
+TN-NSH,Music City Pain Institute,Tennessee,TN,AdvancedMD,2025-11-01

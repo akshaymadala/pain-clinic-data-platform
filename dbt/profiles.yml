@@ -1,0 +1,19 @@
+# Local/CI runs use DuckDB. Set DBT_TARGET=snowflake (and the SNOWFLAKE_* variables)
+# to build the same models in Snowflake.
+pain_analytics:
+  target: "{{ env_var('DBT_TARGET', 'duckdb') }}"
+  outputs:
+    duckdb:
+      type: duckdb
+      path: "{{ env_var('DUCKDB_PATH', '../data/warehouse.duckdb') }}"
+      threads: 4
+    snowflake:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT', '') }}"
+      user: "{{ env_var('SNOWFLAKE_USER', '') }}"
+      password: "{{ env_var('SNOWFLAKE_PASSWORD', '') }}"
+      role: TRANSFORMER_ROLE
+      warehouse: TRANSFORM_WH
+      database: PAIN_ANALYTICS
+      schema: dbt
+      threads: 4

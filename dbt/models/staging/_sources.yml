@@ -1,0 +1,19 @@
+version: 2
+sources:
+  - name: raw
+    description: All-text landing tables written by ingestion/load.py. One row per row per extract file.
+    schema: raw
+    tables:
+      - name: ecw__appointments
+      - name: ecw__orders
+      - name: ecw__charges
+      - name: ecw__patients
+      - name: ecw__providers
+      - name: advancedmd__appointments
+      - name: advancedmd__orders
+      - name: advancedmd__charges
+      - name: advancedmd__patients
+      - name: advancedmd__providers
+      - name: referralmd__referrals
+      - name: load_log
+      - name: alert_log

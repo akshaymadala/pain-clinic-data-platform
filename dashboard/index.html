@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pain Clinic Operations Dashboard (Synthetic Data Demo)</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f6f6f4; --surface-1: #ffffff; --border: #e4e4e0;
+  --text-primary: #191919; --text-secondary: #666666; --grid: #ececec;
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894;
+  --seq-1: #84b9f3; --seq-2: #519ced; --seq-3: #2370cd; --seq-4: #0f4a96;
+  --good: #0aac23; --critical: #dc3c3d;
+}
+@media (prefers-color-scheme: dark) {
+  .viz-root {
+    color-scheme: dark;
+    --surface-0: #111111; --surface-1: #191919; --border: #2e2e2e;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #2a2a2a;
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888;
+    --seq-1: #1757ac; --seq-2: #2370cd; --seq-3: #338ced; --seq-4: #84b9f3;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--surface-0); color: var(--text-primary); min-height: 100vh; padding: 20px; }
+.wrap { max-width: 1180px; margin: 0 auto; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: flex-end; margin-bottom: 16px; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+.sub { color: var(--text-secondary); font-size: 13px; }
+.banner { background: var(--surface-1); border: 1px solid var(--border); border-left: 4px solid var(--series-2);
+  padding: 8px 12px; border-radius: 6px; font-size: 13px; color: var(--text-secondary); margin-bottom: 16px; }
+.filters { display: flex; gap: 12px; flex-wrap: wrap; }
+.filters label { font-size: 12px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 4px; }
+select { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--surface-1); color: var(--text-primary); min-width: 220px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile, .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.tile .k { font-size: 12px; color: var(--text-secondary); }
+.tile .v { font-size: 26px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.tile .d { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.card h2 { font-size: 15px; margin: 0 0 2px; }
+.card .def { font-size: 12px; color: var(--text-secondary); margin-bottom: 8px; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; flex-wrap: wrap; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--text-secondary); font-size: 11px; }
+.tip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; font-size: 12px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.15); display: none; z-index: 10; white-space: nowrap; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--text-secondary); font-weight: 600; font-size: 12px; }
+footer { color: var(--text-secondary); font-size: 12px; margin-top: 14px; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Pain Clinic Operations Dashboard</h1>
+      <div class="sub" id="asof"></div>
+    </div>
+    <div class="filters">
+      <label>View as (row-level security)
+        <select id="user"></select>
+      </label>
+      <label>Region
+        <select id="region"></select>
+      </label>
+    </div>
+  </header>
+  <div class="banner">Portfolio demo built on <b>synthetic data only</b>. No real patients, providers or practices.
+    Pipeline: eClinicalWorks / AdvancedMD / ReferralMD extracts → Python loader → DuckDB or Snowflake → dbt → this page / Power BI.</div>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Completed visits per week</h2>
+      <div class="def">Completed appointments by region, Monday-start weeks.</div>
+      <div class="legend" id="lg-visits"></div>
+      <div id="ch-visits"></div>
+    </div>
+    <div class="card">
+      <h2>No-show rate by practice</h2>
+      <div class="def">No-shows ÷ scheduled appointments (cancellations stay in the denominator).</div>
+      <div id="ch-noshow"></div>
+    </div>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <h2>Open A/R by age</h2>
+      <div class="def">Billed amount on unpaid submitted claims, aged from date of service.</div>
+      <div id="ch-aging"></div>
+    </div>
+    <div class="card">
+      <h2>Denied charge lines by reason</h2>
+      <div class="def">Count of denied lines. Prior auth and medical necessity are the usual fixable causes.</div>
+      <div id="ch-denials"></div>
+    </div>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <h2>Referral funnel</h2>
+      <div class="def">Referrals received → scheduled → first completed visit at the receiving practice.</div>
+      <div id="ch-funnel"></div>
+    </div>
+    <div class="card">
+      <h2>Pipeline health</h2>
+      <div class="def">From raw.load_log: weekly extract files loaded per source system.</div>
+      <div id="tb-load"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Practice scorecard</h2>
+    <div class="def">Table view of the figures above for the practices you can see.</div>
+    <div id="tb-practice"></div>
+  </div>
+  <footer>Metric definitions live in docs/metric_definitions.md and the dbt model descriptions. Source: github repo, dbt marts in the analytics schema.</footer>
+</div>
+<div class="tip" id="tip"></div>
+</div>
+<script>
+const DATA = {"as_of": "2026-11-29", "practices": [{"practice_id": "GA-ATL-N", "practice_name": "North Atlanta Spine & Pain", "region": "Georgia"}, {"practice_id": "GA-ATL-S", "practice_name": "South Metro Pain Center", "region": "Georgia"}, {"practice_id": "GA-SAV", "practice_name": "Coastal Pain & Wellness", "region": "Georgia"}, {"practice_id": "MS-SOU", "practice_name": "DeSoto Pain Specialists", "region": "Mississippi"}, {"practice_id": "TN-MEM", "practice_name": "Mid-South Neurospine", "region": "Tennessee"}, {"practice_id": "TN-NSH", "practice_name": "Music City Pain Institute", "region": "Tennessee"}], "access": [{"user_email": "ceo@example-resolve.com", "practice_id": "GA-ATL-N"}, {"user_email": "ceo@example-resolve.com", "practice_id": "GA-ATL-S"}, {"user_email": "ceo@example-resolve.com", "practice_id": "GA-SAV"}, {"user_email": "ceo@example-resolve.com", "practice_id": "MS-SOU"}, {"user_email": "ceo@example-resolve.com", "practice_id": "TN-MEM"}, {"user_email": "ceo@example-resolve.com", "practice_id": "TN-NSH"}, {"user_email": "cfo@example-resolve.com", "practice_id": "GA-ATL-N"}, {"user_email": "cfo@example-resolve.com", "practice_id": "GA-ATL-S"}, {"user_email": "cfo@example-resolve.com", "practice_id": "GA-SAV"}, {"user_email": "cfo@example-resolve.com", "practice_id": "MS-SOU"}, {"user_email": "cfo@example-resolve.com", "practice_id": "TN-MEM"}, {"user_email": "cfo@example-resolve.com", "practice_id": "TN-NSH"}, {"user_email": "manager.savannah@example-resolve.com", "practice_id": "GA-SAV"}, {"user_email": "rbm.georgia@example-resolve.com", "practice_id": "GA-ATL-N"}, {"user_email": "rbm.georgia@example-resolve.com", "practice_id": "GA-ATL-S"}, {"user_email": "rbm.georgia@example-resolve.com", "practice_id": "GA-SAV"}, {"user_email": "rbm.midsouth@example-resolve.com", "practice_id": "MS-SOU"}, {"user_email": "rbm.midsouth@example-resolve.com", "practice_id": "TN-MEM"}, {"user_email": "rbm.midsouth@example-resolve.com", "practice_id": "TN-NSH"}], "weekly": [{"practice_id": "GA-ATL-N", "week_start": "2026-06-01", "scheduled": 89, "completed": 72, "no_shows": 12, "new_patients": 68, "gross_charges": 19000.0, "collections": 8522.92}, {"practice_id": "TN-MEM", "week_start": "2026-06-01", "scheduled": 88, "completed": 56, "no_shows": 23, "new_patients": 56, "gross_charges": 14620.0, "collections": 6187.51}, {"practice_id": "GA-ATL-S", "week_start": "2026-06-01", "scheduled": 85, "completed": 60, "no_shows": 14, "new_patients": 57, "gross_charges": 14985.0, "collections": 6967.94}, {"practice_id": "GA-SAV", "week_start": "2026-06-01", "scheduled": 141, "completed": 105, "no_shows": 21, "new_patients": 98, "gross_charges": 29585.0, "collections": 13037.56}, {"practice_id": "MS-SOU", "week_start": "2026-06-01", "scheduled": 89, "completed": 73, "no_shows": 9, "new_patients": 71, "gross_charges": 19260.0, "collections": 9229.73}, {"practice_id": "TN-NSH", "week_start": "2026-06-01", "scheduled": 130, "completed": 108, "no_shows": 10, "new_patients": 100, "gross_charges": 34055.0, "collections": 15471.19}, {"practice_id": "GA-ATL-N", "week_start": "2026-06-08", "scheduled": 96, "completed": 69, "no_shows": 13, "new_patients": 60, "gross_charges": 20905.0, "collections": 9328.87}, {"practice_id": "TN-MEM", "week_start": "2026-06-08", "scheduled": 81, "completed": 57, "no_shows": 16, "new_patients": 55, "gross_charges": 14865.0, "collections": 6132.79}, {"practice_id": "GA-ATL-S", "week_start": "2026-06-08", "scheduled": 81, "completed": 66, "no_shows": 15, "new_patients": 64, "gross_charges": 20925.0, "collections": 10118.7}, {"practice_id": "GA-SAV", "week_start": "2026-06-08", "scheduled": 148, "completed": 114, "no_shows": 19, "new_patients": 96, "gross_charges": 35770.0, "collections": 14899.52}, {"practice_id": "MS-SOU", "week_start": "2026-06-08", "scheduled": 86, "completed": 67, "no_shows": 10, "new_patients": 59, "gross_charges": 26690.0, "collections": 12168.33}, {"practice_id": "TN-NSH", "week_start": "2026-06-08", "scheduled": 133, "completed": 106, "no_shows": 11, "new_patients": 89, "gross_charges": 34680.0, "collections": 15106.3}, {"practice_id": "GA-ATL-S", "week_start": "2026-06-15", "scheduled": 81, "completed": 53, "no_shows": 16, "new_patients": 42, "gross_charges": 21365.0, "collections": 10426.94}, {"practice_id": "GA-SAV", "week_start": "2026-06-15", "scheduled": 172, "completed": 134, "no_shows": 20, "new_patients": 92, "gross_charges": 45360.0, "collections": 19591.2}, {"practice_id": "MS-SOU", "week_start": "2026-06-15", "scheduled": 95, "completed": 76, "no_shows": 7, "new_patients": 69, "gross_charges": 22220.0, "collections": 10532.69}, {"practice_id": "TN-NSH", "week_start": "2026-06-15", "scheduled": 134, "completed": 109, "no_shows": 6, "new_patients": 87, "gross_charges": 30390.0, "collections": 13367.68}, {"practice_id": "GA-ATL-N", "week_start": "2026-06-15", "scheduled": 82, "completed": 71, "no_shows": 6, "new_patients": 65, "gross_charges": 20810.0, "collections": 8954.83}, {"practice_id": "TN-MEM", "week_start": "2026-06-15", "scheduled": 79, "completed": 58, "no_shows": 16, "new_patients": 50, "gross_charges": 17900.0, "collections": 8000.68}, {"practice_id": "GA-ATL-N", "week_start": "2026-06-22", "scheduled": 93, "completed": 73, "no_shows": 12, "new_patients": 63, "gross_charges": 30935.0, "collections": 15329.2}, {"practice_id": "TN-MEM", "week_start": "2026-06-22", "scheduled": 79, "completed": 63, "no_shows": 10, "new_patients": 55, "gross_charges": 26855.0, "collections": 10945.38}, {"practice_id": "GA-ATL-S", "week_start": "2026-06-22", "scheduled": 66, "completed": 48, "no_shows": 10, "new_patients": 41, "gross_charges": 11655.0, "collections": 5494.89}, {"practice_id": "GA-SAV", "week_start": "2026-06-22", "scheduled": 185, "completed": 151, "no_shows": 16, "new_patients": 90, "gross_charges": 73665.0, "collections": 31125.12}, {"practice_id": "MS-SOU", "week_start": "2026-06-22", "scheduled": 95, "completed": 69, "no_shows": 16, "new_patients": 57, "gross_charges": 33365.0, "collections": 15161.88}, {"practice_id": "TN-NSH", "week_start": "2026-06-22", "scheduled": 134, "completed": 108, "no_shows": 12, "new_patients": 77, "gross_charges": 48220.0, "collections": 21990.98}, {"practice_id": "GA-ATL-N", "week_start": "2026-06-29", "scheduled": 99, "completed": 80, "no_shows": 7, "new_patients": 67, "gross_charges": 24725.0, "collections": 11130.88}, {"practice_id": "TN-MEM", "week_start": "2026-06-29", "scheduled": 97, "completed": 74, "no_shows": 20, "new_patients": 59, "gross_charges": 19865.0, "collections": 8871.82}, {"practice_id": "GA-ATL-S", "week_start": "2026-06-29", "scheduled": 81, "completed": 61, "no_shows": 11, "new_patients": 50, "gross_charges": 16220.0, "collections": 7758.06}, {"practice_id": "GA-SAV", "week_start": "2026-06-29", "scheduled": 181, "completed": 146, "no_shows": 19, "new_patients": 78, "gross_charges": 58100.0, "collections": 23672.95}, {"practice_id": "MS-SOU", "week_start": "2026-06-29", "scheduled": 109, "completed": 82, "no_shows": 14, "new_patients": 60, "gross_charges": 28205.0, "collections": 12766.87}, {"practice_id": "TN-NSH", "week_start": "2026-06-29", "scheduled": 139, "completed": 125, "no_shows": 8, "new_patients": 85, "gross_charges": 59415.0, "collections": 24253.0}, {"practice_id": "GA-SAV", "week_start": "2026-07-06", "scheduled": 177, "completed": 149, "no_shows": 17, "new_patients": 64, "gross_charges": 69200.0, "collections": 31102.05}, {"practice_id": "GA-ATL-S", "week_start": "2026-07-06", "scheduled": 91, "completed": 63, "no_shows": 13, "new_patients": 50, "gross_charges": 23385.0, "collections": 10162.02}, {"practice_id": "MS-SOU", "week_start": "2026-07-06", "scheduled": 89, "completed": 69, "no_shows": 11, "new_patients": 48, "gross_charges": 25845.0, "collections": 11577.23}, {"practice_id": "TN-NSH", "week_start": "2026-07-06", "scheduled": 125, "completed": 102, "no_shows": 10, "new_patients": 59, "gross_charges": 42050.0, "collections": 17128.53}, {"practice_id": "GA-ATL-N", "week_start": "2026-07-06", "scheduled": 93, "completed": 80, "no_shows": 9, "new_patients": 66, "gross_charges": 27625.0, "collections": 11961.69}, {"practice_id": "TN-MEM", "week_start": "2026-07-06", "scheduled": 80, "completed": 64, "no_shows": 12, "new_patients": 48, "gross_charges": 30760.0, "collections": 11477.18}, {"practice_id": "GA-ATL-N", "week_start": "2026-07-13", "scheduled": 86, "completed": 70, "no_shows": 10, "new_patients": 47, "gross_charges": 24755.0, "collections": 11467.96}, {"practice_id": "TN-MEM", "week_start": "2026-07-13", "scheduled": 105, "completed": 82, "no_shows": 14, "new_patients": 56, "gross_charges": 37160.0, "collections": 15099.81}, {"practice_id": "GA-ATL-S", "week_start": "2026-07-13", "scheduled": 87, "completed": 71, "no_shows": 11, "new_patients": 49, "gross_charges": 27410.0, "collections": 13288.58}, {"practice_id": "GA-SAV", "week_start": "2026-07-13", "scheduled": 159, "completed": 130, "no_shows": 15, "new_patients": 48, "gross_charges": 57035.0, "collections": 22667.2}, {"practice_id": "TN-NSH", "week_start": "2026-07-13", "scheduled": 139, "completed": 120, "no_shows": 6, "new_patients": 59, "gross_charges": 45140.0, "collections": 20714.89}, {"practice_id": "MS-SOU", "week_start": "2026-07-13", "scheduled": 62, "completed": 52, "no_shows": 8, "new_patients": 28, "gross_charges": 38265.0, "collections": 17506.54}, {"practice_id": "GA-ATL-N", "week_start": "2026-07-20", "scheduled": 91, "completed": 77, "no_shows": 5, "new_patients": 50, "gross_charges": 34965.0, "collections": 13640.87}, {"practice_id": "TN-MEM", "week_start": "2026-07-20", "scheduled": 83, "completed": 57, "no_shows": 18, "new_patients": 40, "gross_charges": 23340.0, "collections": 10861.21}, {"practice_id": "GA-SAV", "week_start": "2026-07-20", "scheduled": 149, "completed": 116, "no_shows": 18, "new_patients": 42, "gross_charges": 61070.0, "collections": 29314.13}, {"practice_id": "GA-ATL-S", "week_start": "2026-07-20", "scheduled": 96, "completed": 67, "no_shows": 17, "new_patients": 36, "gross_charges": 38410.0, "collections": 19736.35}, {"practice_id": "MS-SOU", "week_start": "2026-07-20", "scheduled": 94, "completed": 70, "no_shows": 16, "new_patients": 43, "gross_charges": 22025.0, "collections": 8277.48}, {"practice_id": "TN-NSH", "week_start": "2026-07-20", "scheduled": 144, "completed": 123, "no_shows": 8, "new_patients": 50, "gross_charges": 58020.0, "collections": 24853.54}, {"practice_id": "GA-ATL-S", "week_start": "2026-07-27", "scheduled": 77, "completed": 59, "no_shows": 10, "new_patients": 37, "gross_charges": 25685.0, "collections": 12271.54}, {"practice_id": "GA-SAV", "week_start": "2026-07-27", "scheduled": 189, "completed": 147, "no_shows": 26, "new_patients": 34, "gross_charges": 78170.0, "collections": 31053.07}, {"practice_id": "MS-SOU", "week_start": "2026-07-27", "scheduled": 88, "completed": 73, "no_shows": 10, "new_patients": 38, "gross_charges": 37790.0, "collections": 17595.64}, {"practice_id": "TN-NSH", "week_start": "2026-07-27", "scheduled": 108, "completed": 85, "no_shows": 5, "new_patients": 26, "gross_charges": 39430.0, "collections": 16675.8}, {"practice_id": "GA-ATL-N", "week_start": "2026-07-27", "scheduled": 98, "completed": 80, "no_shows": 8, "new_patients": 48, "gross_charges": 38440.0, "collections": 18314.9}, {"practice_id": "TN-MEM", "week_start": "2026-07-27", "scheduled": 77, "completed": 67, "no_shows": 5, "new_patients": 45, "gross_charges": 35155.0, "collections": 14475.82}, {"practice_id": "GA-SAV", "week_start": "2026-08-03", "scheduled": 188, "completed": 155, "no_shows": 18, "new_patients": 29, "gross_charges": 94140.0, "collections": 39599.08}, {"practice_id": "GA-ATL-S", "week_start": "2026-08-03", "scheduled": 77, "completed": 62, "no_shows": 8, "new_patients": 44, "gross_charges": 25070.0, "collections": 10425.37}, {"practice_id": "MS-SOU", "week_start": "2026-08-03", "scheduled": 115, "completed": 97, "no_shows": 6, "new_patients": 43, "gross_charges": 51790.0, "collections": 20535.96}, {"practice_id": "TN-NSH", "week_start": "2026-08-03", "scheduled": 109, "completed": 90, "no_shows": 8, "new_patients": 29, "gross_charges": 49825.0, "collections": 21857.84}, {"practice_id": "GA-ATL-N", "week_start": "2026-08-03", "scheduled": 78, "completed": 63, "no_shows": 7, "new_patients": 42, "gross_charges": 23665.0, "collections": 11085.39}, {"practice_id": "TN-MEM", "week_start": "2026-08-03", "scheduled": 92, "completed": 52, "no_shows": 25, "new_patients": 26, "gross_charges": 31515.0, "collections": 12083.53}, {"practice_id": "GA-SAV", "week_start": "2026-08-10", "scheduled": 167, "completed": 132, "no_shows": 16, "new_patients": 26, "gross_charges": 82345.0, "collections": 32160.61}, {"practice_id": "GA-ATL-S", "week_start": "2026-08-10", "scheduled": 94, "completed": 66, "no_shows": 18, "new_patients": 41, "gross_charges": 30330.0, "collections": 13607.37}, {"practice_id": "MS-SOU", "week_start": "2026-08-10", "scheduled": 90, "completed": 78, "no_shows": 6, "new_patients": 34, "gross_charges": 39495.0, "collections": 15605.37}, {"practice_id": "TN-NSH", "week_start": "2026-08-10", "scheduled": 137, "completed": 121, "no_shows": 7, "new_patients": 38, "gross_charges": 57105.0, "collections": 24390.55}, {"practice_id": "GA-ATL-N", "week_start": "2026-08-10", "scheduled": 80, "completed": 66, "no_shows": 9, "new_patients": 40, "gross_charges": 32810.0, "collections": 15544.45}, {"practice_id": "TN-MEM", "week_start": "2026-08-10", "scheduled": 89, "completed": 68, "no_shows": 17, "new_patients": 44, "gross_charges": 27260.0, "collections": 10015.43}, {"practice_id": "GA-ATL-N", "week_start": "2026-08-17", "scheduled": 92, "completed": 77, "no_shows": 7, "new_patients": 36, "gross_charges": 22845.0, "collections": 9854.8}, {"practice_id": "TN-MEM", "week_start": "2026-08-17", "scheduled": 76, "completed": 62, "no_shows": 12, "new_patients": 34, "gross_charges": 23095.0, "collections": 9306.55}, {"practice_id": "GA-SAV", "week_start": "2026-08-17", "scheduled": 184, "completed": 152, "no_shows": 12, "new_patients": 30, "gross_charges": 71325.0, "collections": 29989.12}, {"practice_id": "GA-ATL-S", "week_start": "2026-08-17", "scheduled": 86, "completed": 69, "no_shows": 13, "new_patients": 43, "gross_charges": 37100.0, "collections": 12694.57}, {"practice_id": "TN-NSH", "week_start": "2026-08-17", "scheduled": 154, "completed": 122, "no_shows": 13, "new_patients": 35, "gross_charges": 66725.0, "collections": 31630.89}, {"practice_id": "MS-SOU", "week_start": "2026-08-17", "scheduled": 79, "completed": 70, "no_shows": 6, "new_patients": 23, "gross_charges": 28720.0, "collections": 12841.45}, {"practice_id": "GA-ATL-N", "week_start": "2026-08-24", "scheduled": 76, "completed": 63, "no_shows": 7, "new_patients": 35, "gross_charges": 27605.0, "collections": 12981.29}, {"practice_id": "TN-MEM", "week_start": "2026-08-24", "scheduled": 90, "completed": 64, "no_shows": 12, "new_patients": 33, "gross_charges": 27280.0, "collections": 10741.02}, {"practice_id": "GA-SAV", "week_start": "2026-08-24", "scheduled": 182, "completed": 151, "no_shows": 12, "new_patients": 27, "gross_charges": 92700.0, "collections": 41103.69}, {"practice_id": "GA-ATL-S", "week_start": "2026-08-24", "scheduled": 93, "completed": 73, "no_shows": 11, "new_patients": 38, "gross_charges": 34620.0, "collections": 15694.23}, {"practice_id": "MS-SOU", "week_start": "2026-08-24", "scheduled": 93, "completed": 78, "no_shows": 8, "new_patients": 31, "gross_charges": 44360.0, "collections": 21822.26}, {"practice_id": "TN-NSH", "week_start": "2026-08-24", "scheduled": 129, "completed": 115, "no_shows": 6, "new_patients": 32, "gross_charges": 65360.0, "collections": 30563.38}, {"practice_id": "GA-ATL-S", "week_start": "2026-08-31", "scheduled": 94, "completed": 73, "no_shows": 12, "new_patients": 45, "gross_charges": 36085.0, "collections": 14848.46}, {"practice_id": "GA-SAV", "week_start": "2026-08-31", "scheduled": 180, "completed": 156, "no_shows": 13, "new_patients": 24, "gross_charges": 109395.0, "collections": 43911.47}, {"practice_id": "MS-SOU", "week_start": "2026-08-31", "scheduled": 79, "completed": 53, "no_shows": 13, "new_patients": 20, "gross_charges": 27320.0, "collections": 11624.22}, {"practice_id": "TN-NSH", "week_start": "2026-08-31", "scheduled": 129, "completed": 101, "no_shows": 4, "new_patients": 18, "gross_charges": 63330.0, "collections": 24425.03}, {"practice_id": "GA-ATL-N", "week_start": "2026-08-31", "scheduled": 79, "completed": 60, "no_shows": 12, "new_patients": 32, "gross_charges": 22220.0, "collections": 9532.0}, {"practice_id": "TN-MEM", "week_start": "2026-08-31", "scheduled": 80, "completed": 63, "no_shows": 8, "new_patients": 31, "gross_charges": 32740.0, "collections": 14026.27}, {"practice_id": "GA-ATL-N", "week_start": "2026-09-07", "scheduled": 100, "completed": 80, "no_shows": 8, "new_patients": 38, "gross_charges": 40115.0, "collections": 14778.08}, {"practice_id": "TN-MEM", "week_start": "2026-09-07", "scheduled": 66, "completed": 48, "no_shows": 14, "new_patients": 21, "gross_charges": 26910.0, "collections": 11041.28}, {"practice_id": "GA-ATL-S", "week_start": "2026-09-07", "scheduled": 82, "completed": 62, "no_shows": 10, "new_patients": 31, "gross_charges": 26640.0, "collections": 10191.48}, {"practice_id": "GA-SAV", "week_start": "2026-09-07", "scheduled": 179, "completed": 149, "no_shows": 11, "new_patients": 14, "gross_charges": 85485.0, "collections": 36301.58}, {"practice_id": "MS-SOU", "week_start": "2026-09-07", "scheduled": 83, "completed": 65, "no_shows": 14, "new_patients": 18, "gross_charges": 38575.0, "collections": 15830.41}, {"practice_id": "TN-NSH", "week_start": "2026-09-07", "scheduled": 107, "completed": 89, "no_shows": 7, "new_patients": 15, "gross_charges": 53240.0, "collections": 22941.97}, {"practice_id": "GA-ATL-N", "week_start": "2026-09-14", "scheduled": 97, "completed": 78, "no_shows": 6, "new_patients": 38, "gross_charges": 34510.0, "collections": 13526.66}, {"practice_id": "TN-MEM", "week_start": "2026-09-14", "scheduled": 79, "completed": 50, "no_shows": 19, "new_patients": 30, "gross_charges": 23550.0, "collections": 7790.62}, {"practice_id": "GA-ATL-S", "week_start": "2026-09-14", "scheduled": 100, "completed": 74, "no_shows": 17, "new_patients": 40, "gross_charges": 29470.0, "collections": 12610.69}, {"practice_id": "GA-SAV", "week_start": "2026-09-14", "scheduled": 188, "completed": 158, "no_shows": 8, "new_patients": 10, "gross_charges": 109990.0, "collections": 48979.45}, {"practice_id": "MS-SOU", "week_start": "2026-09-14", "scheduled": 86, "completed": 63, "no_shows": 9, "new_patients": 17, "gross_charges": 44390.0, "collections": 17969.5}, {"practice_id": "TN-NSH", "week_start": "2026-09-14", "scheduled": 158, "completed": 130, "no_shows": 10, "new_patients": 17, "gross_charges": 67925.0, "collections": 26192.65}, {"practice_id": "GA-ATL-S", "week_start": "2026-09-21", "scheduled": 92, "completed": 64, "no_shows": 17, "new_patients": 29, "gross_charges": 22685.0, "collections": 9508.97}, {"practice_id": "GA-SAV", "week_start": "2026-09-21", "scheduled": 175, "completed": 149, "no_shows": 13, "new_patients": 10, "gross_charges": 112360.0, "collections": 45650.72}, {"practice_id": "MS-SOU", "week_start": "2026-09-21", "scheduled": 76, "completed": 60, "no_shows": 9, "new_patients": 19, "gross_charges": 21620.0, "collections": 9091.48}, {"practice_id": "TN-NSH", "week_start": "2026-09-21", "scheduled": 138, "completed": 112, "no_shows": 8, "new_patients": 19, "gross_charges": 77610.0, "collections": 29972.72}, {"practice_id": "GA-ATL-N", "week_start": "2026-09-21", "scheduled": 79, "completed": 65, "no_shows": 8, "new_patients": 37, "gross_charges": 23380.0, "collections": 11074.38}, {"practice_id": "TN-MEM", "week_start": "2026-09-21", "scheduled": 84, "completed": 67, "no_shows": 11, "new_patients": 35, "gross_charges": 30280.0, "collections": 13074.27}, {"practice_id": "GA-ATL-N", "week_start": "2026-09-28", "scheduled": 78, "completed": 62, "no_shows": 6, "new_patients": 18, "gross_charges": 38195.0, "collections": 15464.22}, {"practice_id": "TN-MEM", "week_start": "2026-09-28", "scheduled": 86, "completed": 65, "no_shows": 15, "new_patients": 32, "gross_charges": 27275.0, "collections": 8848.17}, {"practice_id": "GA-ATL-S", "week_start": "2026-09-28", "scheduled": 93, "completed": 65, "no_shows": 16, "new_patients": 26, "gross_charges": 27045.0, "collections": 9552.5}, {"practice_id": "GA-SAV", "week_start": "2026-09-28", "scheduled": 194, "completed": 161, "no_shows": 17, "new_patients": 14, "gross_charges": 126635.0, "collections": 47993.6}, {"practice_id": "MS-SOU", "week_start": "2026-09-28", "scheduled": 75, "completed": 63, "no_shows": 3, "new_patients": 16, "gross_charges": 22260.0, "collections": 10377.56}, {"practice_id": "TN-NSH", "week_start": "2026-09-28", "scheduled": 134, "completed": 115, "no_shows": 9, "new_patients": 26, "gross_charges": 80920.0, "collections": 31644.5}, {"practice_id": "GA-ATL-N", "week_start": "2026-10-05", "scheduled": 95, "completed": 81, "no_shows": 8, "new_patients": 33, "gross_charges": 46475.0, "collections": 16412.93}, {"practice_id": "TN-MEM", "week_start": "2026-10-05", "scheduled": 96, "completed": 64, "no_shows": 19, "new_patients": 30, "gross_charges": 28550.0, "collections": 11794.17}, {"practice_id": "GA-ATL-S", "week_start": "2026-10-05", "scheduled": 78, "completed": 64, "no_shows": 8, "new_patients": 29, "gross_charges": 34120.0, "collections": 12761.61}, {"practice_id": "GA-SAV", "week_start": "2026-10-05", "scheduled": 176, "completed": 149, "no_shows": 8, "new_patients": 8, "gross_charges": 104525.0, "collections": 39976.51}, {"practice_id": "MS-SOU", "week_start": "2026-10-05", "scheduled": 71, "completed": 55, "no_shows": 11, "new_patients": 15, "gross_charges": 45545.0, "collections": 16385.12}, {"practice_id": "TN-NSH", "week_start": "2026-10-05", "scheduled": 113, "completed": 98, "no_shows": 3, "new_patients": 11, "gross_charges": 59335.0, "collections": 20127.32}, {"practice_id": "GA-ATL-N", "week_start": "2026-10-12", "scheduled": 80, "completed": 66, "no_shows": 5, "new_patients": 24, "gross_charges": 54420.0, "collections": 22721.31}, {"practice_id": "TN-MEM", "week_start": "2026-10-12", "scheduled": 72, "completed": 60, "no_shows": 9, "new_patients": 18, "gross_charges": 31520.0, "collections": 8499.17}, {"practice_id": "GA-SAV", "week_start": "2026-10-12", "scheduled": 198, "completed": 161, "no_shows": 17, "new_patients": 8, "gross_charges": 114675.0, "collections": 40154.57}, {"practice_id": "GA-ATL-S", "week_start": "2026-10-12", "scheduled": 86, "completed": 68, "no_shows": 12, "new_patients": 17, "gross_charges": 38105.0, "collections": 14002.07}, {"practice_id": "MS-SOU", "week_start": "2026-10-12", "scheduled": 89, "completed": 73, "no_shows": 9, "new_patients": 20, "gross_charges": 39425.0, "collections": 15853.1}, {"practice_id": "TN-NSH", "week_start": "2026-10-12", "scheduled": 114, "completed": 99, "no_shows": 4, "new_patients": 16, "gross_charges": 67750.0, "collections": 24346.12}, {"practice_id": "GA-ATL-S", "week_start": "2026-10-19", "scheduled": 75, "completed": 55, "no_shows": 16, "new_patients": 18, "gross_charges": 35055.0, "collections": 9996.19}, {"practice_id": "GA-SAV", "week_start": "2026-10-19", "scheduled": 189, "completed": 163, "no_shows": 13, "new_patients": 4, "gross_charges": 131020.0, "collections": 38945.86}, {"practice_id": "MS-SOU", "week_start": "2026-10-19", "scheduled": 87, "completed": 72, "no_shows": 6, "new_patients": 22, "gross_charges": 33015.0, "collections": 12044.2}, {"practice_id": "TN-NSH", "week_start": "2026-10-19", "scheduled": 103, "completed": 83, "no_shows": 5, "new_patients": 8, "gross_charges": 45455.0, "collections": 15885.62}, {"practice_id": "GA-ATL-N", "week_start": "2026-10-19", "scheduled": 90, "completed": 72, "no_shows": 7, "new_patients": 27, "gross_charges": 30940.0, "collections": 9350.92}, {"practice_id": "TN-MEM", "week_start": "2026-10-19", "scheduled": 79, "completed": 56, "no_shows": 14, "new_patients": 19, "gross_charges": 24725.0, "collections": 5307.6}, {"practice_id": "GA-SAV", "week_start": "2026-10-26", "scheduled": 184, "completed": 145, "no_shows": 19, "new_patients": 3, "gross_charges": 73445.0, "collections": 20381.46}, {"practice_id": "GA-ATL-S", "week_start": "2026-10-26", "scheduled": 75, "completed": 58, "no_shows": 10, "new_patients": 16, "gross_charges": 33760.0, "collections": 8432.36}, {"practice_id": "MS-SOU", "week_start": "2026-10-26", "scheduled": 81, "completed": 58, "no_shows": 12, "new_patients": 15, "gross_charges": 50995.0, "collections": 10553.66}, {"practice_id": "TN-NSH", "week_start": "2026-10-26", "scheduled": 136, "completed": 114, "no_shows": 10, "new_patients": 9, "gross_charges": 76270.0, "collections": 21762.53}, {"practice_id": "GA-ATL-N", "week_start": "2026-10-26", "scheduled": 125, "completed": 104, "no_shows": 12, "new_patients": 32, "gross_charges": 64710.0, "collections": 12321.59}, {"practice_id": "TN-MEM", "week_start": "2026-10-26", "scheduled": 98, "completed": 72, "no_shows": 17, "new_patients": 29, "gross_charges": 34960.0, "collections": 7243.86}, {"practice_id": "GA-SAV", "week_start": "2026-11-02", "scheduled": 178, "completed": 142, "no_shows": 16, "new_patients": 4, "gross_charges": 90885.0, "collections": 13367.88}, {"practice_id": "GA-ATL-S", "week_start": "2026-11-02", "scheduled": 91, "completed": 65, "no_shows": 17, "new_patients": 20, "gross_charges": 38285.0, "collections": 5390.26}, {"practice_id": "TN-NSH", "week_start": "2026-11-02", "scheduled": 121, "completed": 105, "no_shows": 6, "new_patients": 7, "gross_charges": 92375.0, "collections": 17971.52}, {"practice_id": "MS-SOU", "week_start": "2026-11-02", "scheduled": 75, "completed": 63, "no_shows": 7, "new_patients": 13, "gross_charges": 36995.0, "collections": 5861.17}, {"practice_id": "GA-ATL-N", "week_start": "2026-11-02", "scheduled": 79, "completed": 62, "no_shows": 10, "new_patients": 21, "gross_charges": 27795.0, "collections": 6187.39}, {"practice_id": "TN-MEM", "week_start": "2026-11-02", "scheduled": 88, "completed": 66, "no_shows": 11, "new_patients": 19, "gross_charges": 22950.0, "collections": 3536.99}, {"practice_id": "GA-ATL-S", "week_start": "2026-11-09", "scheduled": 109, "completed": 89, "no_shows": 9, "new_patients": 26, "gross_charges": 48525.0, "collections": 3583.5}, {"practice_id": "GA-SAV", "week_start": "2026-11-09", "scheduled": 192, "completed": 145, "no_shows": 22, "new_patients": 2, "gross_charges": 116210.0, "collections": 13077.38}, {"practice_id": "TN-NSH", "week_start": "2026-11-09", "scheduled": 131, "completed": 113, "no_shows": 10, "new_patients": 7, "gross_charges": 75075.0, "collections": 5172.97}, {"practice_id": "MS-SOU", "week_start": "2026-11-09", "scheduled": 97, "completed": 71, "no_shows": 19, "new_patients": 14, "gross_charges": 31880.0, "collections": 2788.07}, {"practice_id": "GA-ATL-N", "week_start": "2026-11-09", "scheduled": 73, "completed": 64, "no_shows": 3, "new_patients": 25, "gross_charges": 31715.0, "collections": 1058.7}, {"practice_id": "TN-MEM", "week_start": "2026-11-09", "scheduled": 71, "completed": 58, "no_shows": 10, "new_patients": 14, "gross_charges": 31275.0, "collections": 1530.43}, {"practice_id": "GA-ATL-N", "week_start": "2026-11-16", "scheduled": 83, "completed": 66, "no_shows": 8, "new_patients": 19, "gross_charges": 50975.0, "collections": 2937.25}, {"practice_id": "TN-MEM", "week_start": "2026-11-16", "scheduled": 71, "completed": 53, "no_shows": 5, "new_patients": 12, "gross_charges": 45170.0, "collections": 1060.49}, {"practice_id": "GA-SAV", "week_start": "2026-11-16", "scheduled": 200, "completed": 170, "no_shows": 14, "new_patients": 4, "gross_charges": 116135.0, "collections": 3239.05}, {"practice_id": "GA-ATL-S", "week_start": "2026-11-16", "scheduled": 94, "completed": 74, "no_shows": 14, "new_patients": 21, "gross_charges": 36355.0, "collections": 250.25}, {"practice_id": "MS-SOU", "week_start": "2026-11-16", "scheduled": 97, "completed": 74, "no_shows": 8, "new_patients": 16, "gross_charges": 49065.0, "collections": 1104.16}, {"practice_id": "TN-NSH", "week_start": "2026-11-16", "scheduled": 127, "completed": 110, "no_shows": 5, "new_patients": 10, "gross_charges": 58460.0, "collections": 756.17}, {"practice_id": "GA-SAV", "week_start": "2026-11-23", "scheduled": 178, "completed": 143, "no_shows": 19, "new_patients": 2, "gross_charges": 109615.0, "collections": 0.0}, {"practice_id": "GA-ATL-S", "week_start": "2026-11-23", "scheduled": 68, "completed": 46, "no_shows": 10, "new_patients": 12, "gross_charges": 27010.0, "collections": 0.0}, {"practice_id": "MS-SOU", "week_start": "2026-11-23", "scheduled": 79, "completed": 62, "no_shows": 12, "new_patients": 14, "gross_charges": 38785.0, "collections": 0.0}, {"practice_id": "TN-NSH", "week_start": "2026-11-23", "scheduled": 126, "completed": 100, "no_shows": 4, "new_patients": 11, "gross_charges": 60670.0, "collections": 0.0}, {"practice_id": "GA-ATL-N", "week_start": "2026-11-23", "scheduled": 80, "completed": 72, "no_shows": 2, "new_patients": 17, "gross_charges": 44030.0, "collections": 0.0}, {"practice_id": "TN-MEM", "week_start": "2026-11-23", "scheduled": 83, "completed": 59, "no_shows": 14, "new_patients": 19, "gross_charges": 32175.0, "collections": 0.0}], "charges": [{"practice_id": "GA-ATL-N", "lines": 1873, "denied": 166, "open_ar": 159760.0}, {"practice_id": "GA-ATL-S", "lines": 1675, "denied": 141, "open_ar": 140250.0}, {"practice_id": "GA-SAV", "lines": 3773, "denied": 310, "open_ar": 392975.0}, {"practice_id": "TN-NSH", "lines": 2803, "denied": 240, "open_ar": 263145.0}, {"practice_id": "TN-MEM", "lines": 1605, "denied": 145, "open_ar": 135055.0}, {"practice_id": "MS-SOU", "lines": 1786, "denied": 131, "open_ar": 140900.0}], "aging": [{"practice_id": "GA-ATL-N", "bucket": "31-60", "amount": 43485.0}, {"practice_id": "GA-ATL-S", "bucket": "0-30", "amount": 111030.0}, {"practice_id": "GA-SAV", "bucket": "0-30", "amount": 318290.0}, {"practice_id": "GA-ATL-N", "bucket": "61-90", "amount": 765.0}, {"practice_id": "TN-MEM", "bucket": "31-60", "amount": 14940.0}, {"practice_id": "TN-NSH", "bucket": "0-30", "amount": 217250.0}, {"practice_id": "MS-SOU", "bucket": "0-30", "amount": 118015.0}, {"practice_id": "TN-MEM", "bucket": "61-90", "amount": 1990.0}, {"practice_id": "GA-SAV", "bucket": "61-90", "amount": 9845.0}, {"practice_id": "GA-SAV", "bucket": "31-60", "amount": 64840.0}, {"practice_id": "GA-ATL-S", "bucket": "31-60", "amount": 29220.0}, {"practice_id": "GA-ATL-N", "bucket": "0-30", "amount": 115510.0}, {"practice_id": "TN-NSH", "bucket": "31-60", "amount": 44725.0}, {"practice_id": "MS-SOU", "bucket": "31-60", "amount": 20820.0}, {"practice_id": "TN-MEM", "bucket": "0-30", "amount": 118125.0}, {"practice_id": "TN-NSH", "bucket": "61-90", "amount": 1170.0}, {"practice_id": "MS-SOU", "bucket": "61-90", "amount": 2065.0}], "denials": [{"practice_id": "GA-SAV", "reason": "Medical necessity", "n": 68}, {"practice_id": "GA-SAV", "reason": "Eligibility", "n": 46}, {"practice_id": "GA-SAV", "reason": "Coding error", "n": 41}, {"practice_id": "GA-ATL-N", "reason": "Prior authorization missing", "n": 61}, {"practice_id": "GA-ATL-S", "reason": "Medical necessity", "n": 31}, {"practice_id": "GA-ATL-S", "reason": "Eligibility", "n": 31}, {"practice_id": "GA-ATL-S", "reason": "Coding error", "n": 20}, {"practice_id": "GA-SAV", "reason": "Timely filing", "n": 26}, {"practice_id": "GA-ATL-S", "reason": "Timely filing", "n": 6}, {"practice_id": "TN-NSH", "reason": "Timely filing", "n": 12}, {"practice_id": "TN-NSH", "reason": "Eligibility", "n": 39}, {"practice_id": "TN-NSH", "reason": "Medical necessity", "n": 67}, {"practice_id": "MS-SOU", "reason": "Medical necessity", "n": 34}, {"practice_id": "TN-MEM", "reason": "Prior authorization missing", "n": 59}, {"practice_id": "MS-SOU", "reason": "Coding error", "n": 14}, {"practice_id": "MS-SOU", "reason": "Eligibility", "n": 24}, {"practice_id": "MS-SOU", "reason": "Timely filing", "n": 9}, {"practice_id": "TN-NSH", "reason": "Coding error", "n": 23}, {"practice_id": "GA-ATL-N", "reason": "Medical necessity", "n": 42}, {"practice_id": "GA-SAV", "reason": "Prior authorization missing", "n": 129}, {"practice_id": "GA-ATL-N", "reason": "Eligibility", "n": 29}, {"practice_id": "GA-ATL-S", "reason": "Prior authorization missing", "n": 53}, {"practice_id": "GA-ATL-N", "reason": "Coding error", "n": 22}, {"practice_id": "GA-ATL-N", "reason": "Timely filing", "n": 12}, {"practice_id": "TN-NSH", "reason": "Prior authorization missing", "n": 99}, {"practice_id": "MS-SOU", "reason": "Prior authorization missing", "n": 50}, {"practice_id": "TN-MEM", "reason": "Coding error", "n": 19}, {"practice_id": "TN-MEM", "reason": "Medical necessity", "n": 36}, {"practice_id": "TN-MEM", "reason": "Timely filing", "n": 9}, {"practice_id": "TN-MEM", "reason": "Eligibility", "n": 22}], "referrals": [{"practice_id": "GA-ATL-N", "received": 644, "scheduled": 422, "seen": 263, "avg_days": 5.23696682464455}, {"practice_id": "GA-ATL-S", "received": 668, "scheduled": 422, "seen": 294, "avg_days": 5.5947867298578196}, {"practice_id": "TN-MEM", "received": 617, "scheduled": 399, "seen": 236, "avg_days": 5.471177944862156}, {"practice_id": "TN-NSH", "received": 664, "scheduled": 446, "seen": 445, "avg_days": 5.50896860986547}, {"practice_id": "GA-SAV", "received": 670, "scheduled": 429, "seen": 514, "avg_days": 5.391608391608392}, {"practice_id": "MS-SOU", "received": 640, "scheduled": 419, "seen": 343, "avg_days": 5.5680190930787585}], "load_log": [{"source": "advancedmd", "files": 80, "rows_loaded": 21044, "latest_extract": "2026-11-29"}, {"source": "ecw", "files": 80, "rows_loaded": 24544, "latest_extract": "2026-11-29"}, {"source": "referralmd", "files": 26, "rows_loaded": 3903, "latest_extract": "2026-11-29"}]};
+const $ = s => document.querySelector(s);
+const fmt$ = v => v >= 1e6 ? '$' + (v/1e6).toFixed(2) + 'M' : v >= 1e3 ? '$' + (v/1e3).toFixed(0) + 'K' : '$' + Math.round(v);
+const fmtN = v => Math.round(v).toLocaleString('en-US');
+const fmtP = v => (v*100).toFixed(1) + '%';
+const REGIONS = [...new Set(DATA.practices.map(p => p.region))];
+const REGION_COLOR = Object.fromEntries(REGIONS.map((r, i) => [r, `var(--series-${i+1})`]));
+const PNAME = Object.fromEntries(DATA.practices.map(p => [p.practice_id, p.practice_name]));
+const PREG = Object.fromEntries(DATA.practices.map(p => [p.practice_id, p.region]));
+const tip = $('#tip');
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = 'block';
+  const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8);
+  tip.style.left = x + 'px'; tip.style.top = (e.clientY + 14) + 'px'; }
+function hideTip() { tip.style.display = 'none'; }
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent) { const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]); if (parent) parent.appendChild(n); return n; }
+function svg(w, h) { return el('svg', {viewBox: `0 0 ${w} ${h}`, role: 'img'}); }
+function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(v || 1))); return Math.ceil(v / p) * p; }
+
+// ---------- filters (RLS simulation) ----------
+const users = [...new Set(DATA.access.map(a => a.user_email))];
+$('#user').innerHTML = users.map(u => `<option>${u}</option>`).join('');
+function allowed() {
+  const u = $('#user').value, r = $('#region').value;
+  return new Set(DATA.access.filter(a => a.user_email === u).map(a => a.practice_id)
+    .filter(p => r === 'All' || PREG[p] === r));
+}
+function refreshRegionOptions() {
+  const u = $('#user').value;
+  const regs = [...new Set(DATA.access.filter(a => a.user_email === u).map(a => PREG[a.practice_id]))];
+  const cur = $('#region').value;
+  $('#region').innerHTML = ['All', ...regs].map(r => `<option>${r}</option>`).join('');
+  if (['All', ...regs].includes(cur)) $('#region').value = cur;
+}
+
+// ---------- charts ----------
+function lineChart(target, legendTarget, seriesMap, weeks) {
+  const W = 520, H = 230, m = {l: 44, r: 92, t: 10, b: 26};
+  const s = svg(W, H), iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const names = Object.keys(seriesMap);
+  const max = niceMax(Math.max(1, ...names.flatMap(n => seriesMap[n])));
+  const x = i => m.l + (weeks.length < 2 ? 0 : i * iw / (weeks.length - 1));
+  const y = v => m.t + ih - v / max * ih;
+  for (let k = 0; k <= 4; k++) { const v = max * k / 4;
+    el('line', {x1: m.l, x2: m.l + iw, y1: y(v), y2: y(v), stroke: 'var(--grid)'}, s);
+    el('text', {x: m.l - 6, y: y(v) + 4, 'text-anchor': 'end'}, s).textContent = fmtN(v); }
+  weeks.forEach((w, i) => { if (i % 4 === 0) el('text', {x: x(i), y: H - 8, 'text-anchor': 'middle'}, s)
+    .textContent = new Date(w + 'T00:00').toLocaleDateString('en-US', {month: 'short', day: 'numeric'}); });
+  names.forEach(n => {
+    const pts = seriesMap[n].map((v, i) => `${x(i)},${y(v)}`).join(' ');
+    el('polyline', {points: pts, fill: 'none', stroke: REGION_COLOR[n], 'stroke-width': 2, 'stroke-linejoin': 'round'}, s);
+    const last = seriesMap[n].length - 1;
+    el('text', {x: x(last) + 6, y: y(seriesMap[n][last]) + 4, style: 'fill:var(--text-primary)'}, s).textContent = n;
+  });
+  const cross = el('line', {y1: m.t, y2: m.t + ih, stroke: 'var(--text-secondary)', 'stroke-dasharray': '3 3', opacity: 0}, s);
+  const dots = names.map(n => el('circle', {r: 4, fill: REGION_COLOR[n], stroke: 'var(--surface-1)', 'stroke-width': 2, opacity: 0}, s));
+  const hit = el('rect', {x: m.l, y: m.t, width: iw, height: ih, fill: 'transparent'}, s);
+  hit.addEventListener('mousemove', e => {
+    const r = s.getBoundingClientRect(), px = (e.clientX - r.left) * W / r.width;
+    const i = Math.max(0, Math.min(weeks.length - 1, Math.round((px - m.l) / iw * (weeks.length - 1))));
+    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('opacity', 1);
+    names.forEach((n, k) => { dots[k].setAttribute('cx', x(i)); dots[k].setAttribute('cy', y(seriesMap[n][i])); dots[k].setAttribute('opacity', 1); });
+    showTip(e, `<b>Week of ${weeks[i]}</b><br>` + names.map(n => `<i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${REGION_COLOR[n]};margin-right:5px"></i>${n}: ${fmtN(seriesMap[n][i])}`).join('<br>'));
+  });
+  hit.addEventListener('mouseleave', () => { hideTip(); cross.setAttribute('opacity', 0); dots.forEach(d => d.setAttribute('opacity', 0)); });
+  $(target).replaceChildren(s);
+  $(legendTarget).innerHTML = names.length > 1 ? names.map(n => `<span><i style="background:${REGION_COLOR[n]}"></i>${n}</span>`).join('') : '';
+}
+
+function barChart(target, items, opts) {
+  // horizontal bars: items = [{label, value, tip, color}]
+  const W = 520, rowH = 28, m = {l: opts.labelW || 170, r: 70, t: 4, b: 4};
+  const H = m.t + m.b + items.length * rowH, iw = W - m.l - m.r;
+  const s = svg(W, Math.max(H, 40));
+  const max = Math.max(1e-9, ...items.map(d => d.value));
+  items.forEach((d, i) => {
+    const yy = m.t + i * rowH, w = Math.max(2, d.value / max * iw);
+    el('text', {x: m.l - 8, y: yy + rowH/2 + 4, 'text-anchor': 'end', style: 'fill:var(--text-primary)'}, s).textContent = d.label;
+    el('rect', {x: m.l, y: yy + 5, width: w, height: rowH - 12, rx: 4, fill: d.color || 'var(--series-1)'}, s);
+    el('text', {x: m.l + w + 6, y: yy + rowH/2 + 4}, s).textContent = opts.fmt(d.value);
+    const hit = el('rect', {x: 0, y: yy, width: W, height: rowH, fill: 'transparent'}, s);
+    hit.addEventListener('mousemove', e => showTip(e, d.tip));
+    hit.addEventListener('mouseleave', hideTip);
+  });
+  if (!items.length) el('text', {x: 10, y: 24}, s).textContent = 'No data for this selection';
+  $(target).replaceChildren(s);
+}
+
+function render() {
+  const ok = allowed();
+  const wk = DATA.weekly.filter(r => ok.has(r.practice_id));
+  const sum = (arr, k) => arr.reduce((a, r) => a + (r[k] || 0), 0);
+  const ch = DATA.charges.filter(r => ok.has(r.practice_id));
+  const rf = DATA.referrals.filter(r => ok.has(r.practice_id));
+  const scheduled = sum(wk, 'scheduled'), completed = sum(wk, 'completed');
+  const charges = sum(wk, 'gross_charges'), coll = sum(wk, 'collections');
+  const tiles = [
+    ['Completed visits', fmtN(completed), `${fmtN(sum(wk, 'new_patients'))} new patients`],
+    ['No-show rate', fmtP(sum(wk, 'no_shows') / (scheduled || 1)), `${fmtN(sum(wk, 'no_shows'))} of ${fmtN(scheduled)} scheduled`],
+    ['Gross charges', fmt$(charges), 'by date of service'],
+    ['Collections', fmt$(coll), `${fmtP(coll / (charges || 1))} of charges to date`],
+    ['Denial rate', fmtP(sum(ch, 'denied') / (sum(ch, 'lines') || 1)), `${fmtN(sum(ch, 'denied'))} denied lines`],
+    ['Open A/R', fmt$(sum(ch, 'open_ar')), 'unpaid submitted claims'],
+    ['Referral conversion', fmtP(sum(rf, 'scheduled') / (sum(rf, 'received') || 1)), `${fmtN(sum(rf, 'received'))} referrals received`],
+  ];
+  $('#tiles').innerHTML = tiles.map(t => `<div class="tile"><div class="k">${t[0]}</div><div class="v">${t[1]}</div><div class="d">${t[2]}</div></div>`).join('');
+
+  // visits by region per week
+  const weeks = [...new Set(DATA.weekly.map(r => r.week_start))].sort();
+  const regs = REGIONS.filter(r => [...ok].some(p => PREG[p] === r));
+  const series = {};
+  regs.forEach(r => series[r] = weeks.map(w => sum(wk.filter(x => x.week_start === w && PREG[x.practice_id] === r), 'completed')));
+  lineChart('#ch-visits', '#lg-visits', series, weeks);
+
+  // no-show by practice
+  const byP = [...ok].map(p => { const rows = wk.filter(r => r.practice_id === p);
+    const sc = sum(rows, 'scheduled'), ns = sum(rows, 'no_shows');
+    return {label: PNAME[p], value: ns / (sc || 1), tip: `<b>${PNAME[p]}</b><br>${fmtN(ns)} no-shows / ${fmtN(sc)} scheduled`}; })
+    .sort((a, b) => b.value - a.value);
+  barChart('#ch-noshow', byP, {fmt: fmtP, labelW: 190});
+
+  // A/R aging (ordinal blue ramp)
+  const buckets = ['0-30', '31-60', '61-90', '90+'];
+  const ag = buckets.map((b, i) => { const v = sum(DATA.aging.filter(r => ok.has(r.practice_id) && r.bucket === b), 'amount');
+    return {label: b + ' days', value: v, color: `var(--seq-${i+1})`, tip: `<b>${b} days</b><br>${fmt$(v)} open`}; });
+  barChart('#ch-aging', ag, {fmt: fmt$, labelW: 90});
+
+  // denials by reason
+  const reasons = [...new Set(DATA.denials.map(r => r.reason))];
+  const dn = reasons.map(r => { const v = sum(DATA.denials.filter(x => ok.has(x.practice_id) && x.reason === r), 'n');
+    return {label: r, value: v, tip: `<b>${r}</b><br>${fmtN(v)} denied lines`}; }).sort((a, b) => b.value - a.value);
+  barChart('#ch-denials', dn, {fmt: fmtN, labelW: 190});
+
+  // referral funnel
+  const rec = sum(rf, 'received'), sch = sum(rf, 'scheduled'), seen = sum(rf, 'seen');
+  barChart('#ch-funnel', [
+    {label: 'Received', value: rec, color: 'var(--seq-2)', tip: `<b>Received</b><br>${fmtN(rec)}`},
+    {label: 'Scheduled', value: sch, color: 'var(--seq-3)', tip: `<b>Scheduled</b><br>${fmtN(sch)} (${fmtP(sch/(rec||1))} of received)`},
+    {label: 'Seen (first visit)', value: seen, color: 'var(--seq-4)', tip: `<b>Seen</b><br>${fmtN(seen)} (${fmtP(seen/(rec||1))} of received)`},
+  ], {fmt: fmtN, labelW: 130});
+
+  // load log table (not practice-scoped: pipeline metadata)
+  $('#tb-load').innerHTML = `<table><tr><th>Source</th><th>Files</th><th>Rows</th><th>Latest extract</th></tr>` +
+    DATA.load_log.map(r => `<tr><td>${r.source}</td><td>${fmtN(r.files)}</td><td>${fmtN(r.rows_loaded)}</td><td>${r.latest_extract}</td></tr>`).join('') + `</table>`;
+
+  // practice scorecard
+  $('#tb-practice').innerHTML = `<table><tr><th>Practice</th><th>Region</th><th>Visits</th><th>No-show</th><th>Charges</th><th>Collections</th><th>Denial rate</th><th>Referral conv.</th></tr>` +
+    [...ok].map(p => { const w = wk.filter(r => r.practice_id === p), c = ch.find(r => r.practice_id === p) || {}, f = rf.find(r => r.practice_id === p) || {};
+      return `<tr><td>${PNAME[p]}</td><td>${PREG[p]}</td><td>${fmtN(sum(w,'completed'))}</td><td>${fmtP(sum(w,'no_shows')/(sum(w,'scheduled')||1))}</td><td>${fmt$(sum(w,'gross_charges'))}</td><td>${fmt$(sum(w,'collections'))}</td><td>${fmtP((c.denied||0)/(c.lines||1))}</td><td>${fmtP((f.scheduled||0)/(f.received||1))}</td></tr>`; }).join('') + `</table>`;
+}
+$('#asof').textContent = `Data through ${DATA.as_of} · ${DATA.practices.length} practices · 26 weekly extracts`;
+refreshRegionOptions();
+$('#user').addEventListener('change', () => { refreshRegionOptions(); render(); });
+$('#region').addEventListener('change', render);
+render();
+</script>
+</body>
+</html>

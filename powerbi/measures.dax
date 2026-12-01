@@ -1,0 +1,78 @@
+// =============================================================================
+// Power BI measures for the Pain Clinic Operations model.
+// Tables come from the Snowflake ANALYTICS schema (dbt marts). Definitions match
+// docs/metric_definitions.md and the dbt model descriptions, so a number in Power BI
+// can always be traced back to one SQL definition.
+// Create a measure table first: Home > Enter data > name it "_Measures".
+// =============================================================================
+
+// ---------- Scheduling / access ----------
+Scheduled Appointments = COUNTROWS ( fct_appointments )
+
+Completed Visits = COUNTROWS ( fct_visits )
+
+New Patient Visits = CALCULATE ( [Completed Visits], fct_visits[is_new_patient] = 1 )
+
+No Shows = SUM ( fct_appointments[is_no_show] )
+
+No-Show Rate = DIVIDE ( [No Shows], [Scheduled Appointments] )
+
+Avg Booking Lead Days = AVERAGE ( fct_appointments[booking_lead_days] )
+
+Procedure Visit Mix = DIVIDE ( CALCULATE ( [Completed Visits], fct_visits[has_procedure] = 1 ), [Completed Visits] )
+
+// ---------- Revenue cycle ----------
+Gross Charges = SUM ( fct_charges[charge_amount] )
+
+Collections = SUM ( fct_charges[payment_amount] )
+
+Contractual Adjustments = SUM ( fct_charges[adjustment_amount] )
+
+Net Collection Rate =
+VAR paid_lines = FILTER ( fct_charges, fct_charges[claim_status] = "Paid" )
+RETURN DIVIDE (
+    SUMX ( paid_lines, fct_charges[payment_amount] ),
+    SUMX ( paid_lines, fct_charges[charge_amount] - fct_charges[adjustment_amount] )
+)
+
+Denied Lines = SUM ( fct_charges[is_denied] )
+
+Denial Rate = DIVIDE ( [Denied Lines], COUNTROWS ( fct_charges ) )
+
+Open AR = SUM ( fct_charges[open_ar_amount] )
+
+Open AR 90+ Share = DIVIDE ( CALCULATE ( [Open AR], fct_charges[ar_aging_bucket] = "90+" ), [Open AR] )
+
+Avg Days to Payment = AVERAGE ( fct_charges[days_to_payment] )
+
+Collections per Visit = DIVIDE ( [Collections], [Completed Visits] )
+
+// ---------- Referrals ----------
+Referrals Received = COUNTROWS ( fct_referrals )
+
+Referral Conversion Rate = DIVIDE ( SUM ( fct_referrals[is_scheduled] ), [Referrals Received] )
+
+Referral to Visit Rate = DIVIDE ( COUNT ( fct_referrals[first_visit_date] ), [Referrals Received] )
+
+Avg Days to Schedule = AVERAGE ( fct_referrals[days_to_schedule] )
+
+// ---------- Orders ----------
+Open Orders = SUM ( fct_orders[is_open] )
+
+Avg Order Turnaround Days = AVERAGE ( fct_orders[turnaround_days] )
+
+// ---------- Time intelligence (needs the Date table below, marked as date table) ----------
+Completed Visits PW = CALCULATE ( [Completed Visits], DATEADD ( 'Date'[Date], -7, DAY ) )
+
+Completed Visits WoW % = DIVIDE ( [Completed Visits] - [Completed Visits PW], [Completed Visits PW] )
+
+Gross Charges MTD = TOTALMTD ( [Gross Charges], 'Date'[Date] )
+
+// ---------- Date table (Modeling > New table) ----------
+// Date =
+// ADDCOLUMNS (
+//     CALENDAR ( DATE ( 2026, 1, 1 ), DATE ( 2026, 12, 31 ) ),
+//     "Week Start", 'Date'[Date] - WEEKDAY ( 'Date'[Date], 3 ),
+//     "Month", FORMAT ( 'Date'[Date], "yyyy-mm" ),
+//     "Month Name", FORMAT ( 'Date'[Date], "mmm yyyy" )
+// )

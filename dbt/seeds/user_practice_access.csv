@@ -1,0 +1,7 @@
+user_email,access_level,region,practice_id
+ceo@example-resolve.com,all,,
+cfo@example-resolve.com,all,,
+rbm.georgia@example-resolve.com,region,Georgia,
+rbm.midsouth@example-resolve.com,region,Tennessee,
+rbm.midsouth@example-resolve.com,region,Mississippi,
+manager.savannah@example-resolve.com,practice,,GA-SAV

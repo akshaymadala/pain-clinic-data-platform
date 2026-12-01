@@ -1,0 +1,43 @@
+# Data-source inventory used by the loader.
+# Each entity lists the columns we EXPECT in the vendor extract. If a vendor renames or
+# drops a column, the load for that file is stopped and an alert is raised, so a silent
+# schema change never flows into the dashboards.
+#
+# freshness_days: alert if the newest file is older than this (weekly loads -> 8 days)
+# min_row_ratio:  alert if a file has fewer rows than this share of the trailing average
+
+defaults:
+  freshness_days: 8
+  min_row_ratio: 0.5
+
+sources:
+  ecw:
+    system: eClinicalWorks
+    owner: Practice Operations (Georgia)
+    delivery: Weekly scheduled report export (SFTP drop)
+    entities:
+      patients:     {key: PatientID, columns: [PatientID, FirstName, LastName, DOB, Sex, Zip, HomeFacility, PrimaryIns], snapshot: true}
+      providers:    {key: NPI, columns: [NPI, ProviderName, Credential, FacilityCode], snapshot: true}
+      appointments: {key: ApptID, columns: [ApptID, PatientID, ProviderNPI, FacilityCode, ApptDate, ApptTime, CreatedDate, VisitType, VisitStatus]}
+      orders:       {key: OrderID, columns: [OrderID, EncounterID, PatientID, OrderingNPI, FacilityCode, OrderDate, OrderName, OrderType, OrderStatus, ResultDate]}
+      charges:      {key: ChargeID, columns: [ChargeID, EncounterID, PatientID, RenderingNPI, FacilityCode, DOS, CPT, CPTDesc, ChargeAmt, Units, PrimaryIns, ClaimDate, ClaimStatus, DenialReason, PmtDate, PmtAmt, AdjAmt]}
+
+  advancedmd:
+    system: AdvancedMD
+    owner: Practice Operations (Tennessee / Mississippi)
+    delivery: Weekly API extract
+    entities:
+      patients:     {key: chart_number, columns: [chart_number, first_name, last_name, birth_date, gender, zip_code, home_location, primary_carrier], snapshot: true}
+      providers:    {key: npi, columns: [npi, full_name, credential, location_code], snapshot: true}
+      appointments: {key: appointment_id, columns: [appointment_id, chart_number, provider_npi, location_code, appt_start, booked_at, appt_type, appt_status]}
+      orders:       {key: order_id, columns: [order_id, visit_id, chart_number, ordering_npi, location_code, ordered_on, order_description, order_category, status, resulted_on]}
+      charges:      {key: charge_id, columns: [charge_id, visit_id, chart_number, rendering_npi, location_code, service_date, procedure_code, procedure_description, fee, units, carrier, claim_sent_date, claim_status, denial_reason, paid_date, paid_amount, adjustment]}
+
+  referralmd:
+    system: ReferralMD
+    owner: Patient Access / Intake
+    delivery: Weekly API extract
+    entities:
+      referrals:    {key: referral_id, columns: [referral_id, patient_mrn, receiving_location, received_at, referral_source_type, referring_provider, reason_for_referral, referral_status, appointment_scheduled_for]}
+
+# Planned (not yet built): athenahealth (acquired practices), Sage Intacct (GL), UKG (HR/labor)

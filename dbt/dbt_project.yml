@@ -1,0 +1,37 @@
+name: pain_analytics
+version: "1.0.0"
+config-version: 2
+profile: pain_analytics
+
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+seed-paths: ["seeds"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  pain_analytics:
+    staging:
+      +schema: staging
+      +materialized: view
+    intermediate:
+      +schema: staging
+      +materialized: view
+    marts:
+      +schema: analytics
+      +materialized: table
+      # Snowflake only: re-attach row-level security on practice-level fact tables
+      fct_appointments: {+post-hook: "{{ apply_row_access_policy() }}"}
+      fct_visits:       {+post-hook: "{{ apply_row_access_policy() }}"}
+      fct_orders:       {+post-hook: "{{ apply_row_access_policy() }}"}
+      fct_referrals:    {+post-hook: "{{ apply_row_access_policy() }}"}
+      fct_charges:      {+post-hook: "{{ apply_row_access_policy() }}"}
+
+seeds:
+  pain_analytics:
+    +schema: reference
+
+vars:
+  # "As of" date for A/R aging and open-referral age. Matches the last synthetic extract.
+  as_of_date: "2026-11-29"

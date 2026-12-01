@@ -1,0 +1,116 @@
+version: 2
+
+models:
+  - name: dim_practice
+    description: One row per practice. Region drives row-level security for Regional Business Managers.
+    columns:
+      - name: practice_id
+        tests: [unique, not_null]
+      - name: region
+        tests: [not_null]
+
+  - name: dim_provider
+    columns:
+      - name: provider_npi
+        tests: [unique, not_null]
+      - name: practice_id
+        tests:
+          - relationships:
+              arguments: {to: ref('dim_practice'), field: practice_id}
+
+  - name: dim_patient
+    description: De-identified. No names, MRNs or exact DOB. patient_key is a one-way hash.
+    columns:
+      - name: patient_key
+        tests: [unique, not_null]
+      - name: age_band
+        tests:
+          - accepted_values:
+              arguments: {values: ['18-39', '40-64', '65+']}
+
+  - name: fct_appointments
+    description: >
+      Scheduling grain. NO-SHOW RATE = no-shows / scheduled appointments (cancellations
+      stay in the denominator). BOOKING LEAD TIME = days from booking to appointment.
+    columns:
+      - name: appointment_id
+        tests: [unique, not_null]
+      - name: appt_status
+        tests:
+          - accepted_values:
+              arguments: {values: ['Completed', 'No Show', 'Cancelled']}
+      - name: visit_type
+        tests:
+          - accepted_values:
+              arguments: {values: ['New Patient', 'Follow Up', 'Procedure', 'Telehealth']}
+      - name: practice_id
+        tests:
+          - relationships:
+              arguments: {to: ref('dim_practice'), field: practice_id}
+      - name: provider_npi
+        tests:
+          - relationships:
+              arguments: {to: ref('dim_provider'), field: provider_npi}
+      - name: appt_date
+        tests: [not_null]
+
+  - name: fct_visits
+    description: >
+      One row per completed visit. VISITS = completed appointments only. NEW PATIENT
+      VISITS = completed visits with visit_type 'New Patient'.
+    columns:
+      - name: visit_id
+        tests: [unique, not_null]
+      - name: patient_key
+        tests:
+          - relationships:
+              arguments: {to: ref('dim_patient'), field: patient_key}
+
+  - name: fct_orders
+    description: ORDER TURNAROUND = days from order to result, resulted orders only.
+    columns:
+      - name: order_id
+        tests: [unique, not_null]
+      - name: visit_id
+        tests:
+          - relationships:
+              arguments: {to: ref('fct_visits'), field: visit_id}
+
+  - name: fct_referrals
+    description: >
+      REFERRAL CONVERSION = scheduled referrals / referrals received.
+      DAYS TO SCHEDULE = received to scheduled appointment date.
+    columns:
+      - name: referral_id
+        tests: [unique, not_null]
+      - name: referral_status
+        tests:
+          - accepted_values:
+              arguments: {values: ['Scheduled', 'Pending Contact', 'Declined', 'Unable to Reach']}
+
+  - name: fct_charges
+    description: >
+      Revenue cycle grain. GROSS CHARGES = sum of billed charge amount by service date.
+      COLLECTIONS = payments received. DENIAL RATE = denied lines / charge lines.
+      NET COLLECTION RATE = collections / (charges - contractual adjustments) on paid lines.
+      OPEN A/R = billed amount on claims still submitted and unpaid, aged from service date.
+    columns:
+      - name: charge_id
+        tests: [unique, not_null]
+      - name: visit_id
+        tests:
+          - relationships:
+              arguments: {to: ref('fct_visits'), field: visit_id}
+      - name: claim_status
+        tests:
+          - accepted_values:
+              arguments: {values: ['Paid', 'Denied', 'Submitted']}
+      - name: charge_amount
+        tests: [not_null]
+
+  - name: mart_practice_weekly_kpis
+    description: Executive / board summary, one row per practice per week.
+    tests:
+      - dbt_utils_free_unique_combo:
+          arguments:
+            columns: [practice_id, week_start]

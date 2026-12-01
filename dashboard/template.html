@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pain Clinic Operations Dashboard (Synthetic Data Demo)</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f6f6f4; --surface-1: #ffffff; --border: #e4e4e0;
+  --text-primary: #191919; --text-secondary: #666666; --grid: #ececec;
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894;
+  --seq-1: #84b9f3; --seq-2: #519ced; --seq-3: #2370cd; --seq-4: #0f4a96;
+  --good: #0aac23; --critical: #dc3c3d;
+}
+@media (prefers-color-scheme: dark) {
+  .viz-root {
+    color-scheme: dark;
+    --surface-0: #111111; --surface-1: #191919; --border: #2e2e2e;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #2a2a2a;
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888;
+    --seq-1: #1757ac; --seq-2: #2370cd; --seq-3: #338ced; --seq-4: #84b9f3;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--surface-0); color: var(--text-primary); min-height: 100vh; padding: 20px; }
+.wrap { max-width: 1180px; margin: 0 auto; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: flex-end; margin-bottom: 16px; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+.sub { color: var(--text-secondary); font-size: 13px; }
+.banner { background: var(--surface-1); border: 1px solid var(--border); border-left: 4px solid var(--series-2);
+  padding: 8px 12px; border-radius: 6px; font-size: 13px; color: var(--text-secondary); margin-bottom: 16px; }
+.filters { display: flex; gap: 12px; flex-wrap: wrap; }
+.filters label { font-size: 12px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 4px; }
+select { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--surface-1); color: var(--text-primary); min-width: 220px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile, .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.tile .k { font-size: 12px; color: var(--text-secondary); }
+.tile .v { font-size: 26px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.tile .d { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.card h2 { font-size: 15px; margin: 0 0 2px; }
+.card .def { font-size: 12px; color: var(--text-secondary); margin-bottom: 8px; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; flex-wrap: wrap; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--text-secondary); font-size: 11px; }
+.tip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; font-size: 12px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.15); display: none; z-index: 10; white-space: nowrap; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--text-secondary); font-weight: 600; font-size: 12px; }
+footer { color: var(--text-secondary); font-size: 12px; margin-top: 14px; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Pain Clinic Operations Dashboard</h1>
+      <div class="sub" id="asof"></div>
+    </div>
+    <div class="filters">
+      <label>View as (row-level security)
+        <select id="user"></select>
+      </label>
+      <label>Region
+        <select id="region"></select>
+      </label>
+    </div>
+  </header>
+  <div class="banner">Portfolio demo built on <b>synthetic data only</b>. No real patients, providers or practices.
+    Pipeline: eClinicalWorks / AdvancedMD / ReferralMD extracts → Python loader → DuckDB or Snowflake → dbt → this page / Power BI.</div>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Completed visits per week</h2>
+      <div class="def">Completed appointments by region, Monday-start weeks.</div>
+      <div class="legend" id="lg-visits"></div>
+      <div id="ch-visits"></div>
+    </div>
+    <div class="card">
+      <h2>No-show rate by practice</h2>
+      <div class="def">No-shows ÷ scheduled appointments (cancellations stay in the denominator).</div>
+      <div id="ch-noshow"></div>
+    </div>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <h2>Open A/R by age</h2>
+      <div class="def">Billed amount on unpaid submitted claims, aged from date of service.</div>
+      <div id="ch-aging"></div>
+    </div>
+    <div class="card">
+      <h2>Denied charge lines by reason</h2>
+      <div class="def">Count of denied lines. Prior auth and medical necessity are the usual fixable causes.</div>
+      <div id="ch-denials"></div>
+    </div>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <h2>Referral funnel</h2>
+      <div class="def">Referrals received → scheduled → first completed visit at the receiving practice.</div>
+      <div id="ch-funnel"></div>
+    </div>
+    <div class="card">
+      <h2>Pipeline health</h2>
+      <div class="def">From raw.load_log: weekly extract files loaded per source system.</div>
+      <div id="tb-load"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Practice scorecard</h2>
+    <div class="def">Table view of the figures above for the practices you can see.</div>
+    <div id="tb-practice"></div>
+  </div>
+  <footer>Metric definitions live in docs/metric_definitions.md and the dbt model descriptions. Source: github repo, dbt marts in the analytics schema.</footer>
+</div>
+<div class="tip" id="tip"></div>
+</div>
+<script>
+const DATA = /*__DATA__*/null;
+const $ = s => document.querySelector(s);
+const fmt$ = v => v >= 1e6 ? '$' + (v/1e6).toFixed(2) + 'M' : v >= 1e3 ? '$' + (v/1e3).toFixed(0) + 'K' : '$' + Math.round(v);
+const fmtN = v => Math.round(v).toLocaleString('en-US');
+const fmtP = v => (v*100).toFixed(1) + '%';
+const REGIONS = [...new Set(DATA.practices.map(p => p.region))];
+const REGION_COLOR = Object.fromEntries(REGIONS.map((r, i) => [r, `var(--series-${i+1})`]));
+const PNAME = Object.fromEntries(DATA.practices.map(p => [p.practice_id, p.practice_name]));
+const PREG = Object.fromEntries(DATA.practices.map(p => [p.practice_id, p.region]));
+const tip = $('#tip');
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = 'block';
+  const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8);
+  tip.style.left = x + 'px'; tip.style.top = (e.clientY + 14) + 'px'; }
+function hideTip() { tip.style.display = 'none'; }
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent) { const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]); if (parent) parent.appendChild(n); return n; }
+function svg(w, h) { return el('svg', {viewBox: `0 0 ${w} ${h}`, role: 'img'}); }
+function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(v || 1))); return Math.ceil(v / p) * p; }
+
+// ---------- filters (RLS simulation) ----------
+const users = [...new Set(DATA.access.map(a => a.user_email))];
+$('#user').innerHTML = users.map(u => `<option>${u}</option>`).join('');
+function allowed() {
+  const u = $('#user').value, r = $('#region').value;
+  return new Set(DATA.access.filter(a => a.user_email === u).map(a => a.practice_id)
+    .filter(p => r === 'All' || PREG[p] === r));
+}
+function refreshRegionOptions() {
+  const u = $('#user').value;
+  const regs = [...new Set(DATA.access.filter(a => a.user_email === u).map(a => PREG[a.practice_id]))];
+  const cur = $('#region').value;
+  $('#region').innerHTML = ['All', ...regs].map(r => `<option>${r}</option>`).join('');
+  if (['All', ...regs].includes(cur)) $('#region').value = cur;
+}
+
+// ---------- charts ----------
+function lineChart(target, legendTarget, seriesMap, weeks) {
+  const W = 520, H = 230, m = {l: 44, r: 92, t: 10, b: 26};
+  const s = svg(W, H), iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const names = Object.keys(seriesMap);
+  const max = niceMax(Math.max(1, ...names.flatMap(n => seriesMap[n])));
+  const x = i => m.l + (weeks.length < 2 ? 0 : i * iw / (weeks.length - 1));
+  const y = v => m.t + ih - v / max * ih;
+  for (let k = 0; k <= 4; k++) { const v = max * k / 4;
+    el('line', {x1: m.l, x2: m.l + iw, y1: y(v), y2: y(v), stroke: 'var(--grid)'}, s);
+    el('text', {x: m.l - 6, y: y(v) + 4, 'text-anchor': 'end'}, s).textContent = fmtN(v); }
+  weeks.forEach((w, i) => { if (i % 4 === 0) el('text', {x: x(i), y: H - 8, 'text-anchor': 'middle'}, s)
+    .textContent = new Date(w + 'T00:00').toLocaleDateString('en-US', {month: 'short', day: 'numeric'}); });
+  names.forEach(n => {
+    const pts = seriesMap[n].map((v, i) => `${x(i)},${y(v)}`).join(' ');
+    el('polyline', {points: pts, fill: 'none', stroke: REGION_COLOR[n], 'stroke-width': 2, 'stroke-linejoin': 'round'}, s);
+    const last = seriesMap[n].length - 1;
+    el('text', {x: x(last) + 6, y: y(seriesMap[n][last]) + 4, style: 'fill:var(--text-primary)'}, s).textContent = n;
+  });
+  const cross = el('line', {y1: m.t, y2: m.t + ih, stroke: 'var(--text-secondary)', 'stroke-dasharray': '3 3', opacity: 0}, s);
+  const dots = names.map(n => el('circle', {r: 4, fill: REGION_COLOR[n], stroke: 'var(--surface-1)', 'stroke-width': 2, opacity: 0}, s));
+  const hit = el('rect', {x: m.l, y: m.t, width: iw, height: ih, fill: 'transparent'}, s);
+  hit.addEventListener('mousemove', e => {
+    const r = s.getBoundingClientRect(), px = (e.clientX - r.left) * W / r.width;
+    const i = Math.max(0, Math.min(weeks.length - 1, Math.round((px - m.l) / iw * (weeks.length - 1))));
+    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('opacity', 1);
+    names.forEach((n, k) => { dots[k].setAttribute('cx', x(i)); dots[k].setAttribute('cy', y(seriesMap[n][i])); dots[k].setAttribute('opacity', 1); });
+    showTip(e, `<b>Week of ${weeks[i]}</b><br>` + names.map(n => `<i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${REGION_COLOR[n]};margin-right:5px"></i>${n}: ${fmtN(seriesMap[n][i])}`).join('<br>'));
+  });
+  hit.addEventListener('mouseleave', () => { hideTip(); cross.setAttribute('opacity', 0); dots.forEach(d => d.setAttribute('opacity', 0)); });
+  $(target).replaceChildren(s);
+  $(legendTarget).innerHTML = names.length > 1 ? names.map(n => `<span><i style="background:${REGION_COLOR[n]}"></i>${n}</span>`).join('') : '';
+}
+
+function barChart(target, items, opts) {
+  // horizontal bars: items = [{label, value, tip, color}]
+  const W = 520, rowH = 28, m = {l: opts.labelW || 170, r: 70, t: 4, b: 4};
+  const H = m.t + m.b + items.length * rowH, iw = W - m.l - m.r;
+  const s = svg(W, Math.max(H, 40));
+  const max = Math.max(1e-9, ...items.map(d => d.value));
+  items.forEach((d, i) => {
+    const yy = m.t + i * rowH, w = Math.max(2, d.value / max * iw);
+    el('text', {x: m.l - 8, y: yy + rowH/2 + 4, 'text-anchor': 'end', style: 'fill:var(--text-primary)'}, s).textContent = d.label;
+    el('rect', {x: m.l, y: yy + 5, width: w, height: rowH - 12, rx: 4, fill: d.color || 'var(--series-1)'}, s);
+    el('text', {x: m.l + w + 6, y: yy + rowH/2 + 4}, s).textContent = opts.fmt(d.value);
+    const hit = el('rect', {x: 0, y: yy, width: W, height: rowH, fill: 'transparent'}, s);
+    hit.addEventListener('mousemove', e => showTip(e, d.tip));
+    hit.addEventListener('mouseleave', hideTip);
+  });
+  if (!items.length) el('text', {x: 10, y: 24}, s).textContent = 'No data for this selection';
+  $(target).replaceChildren(s);
+}
+
+function render() {
+  const ok = allowed();
+  const wk = DATA.weekly.filter(r => ok.has(r.practice_id));
+  const sum = (arr, k) => arr.reduce((a, r) => a + (r[k] || 0), 0);
+  const ch = DATA.charges.filter(r => ok.has(r.practice_id));
+  const rf = DATA.referrals.filter(r => ok.has(r.practice_id));
+  const scheduled = sum(wk, 'scheduled'), completed = sum(wk, 'completed');
+  const charges = sum(wk, 'gross_charges'), coll = sum(wk, 'collections');
+  const tiles = [
+    ['Completed visits', fmtN(completed), `${fmtN(sum(wk, 'new_patients'))} new patients`],
+    ['No-show rate', fmtP(sum(wk, 'no_shows') / (scheduled || 1)), `${fmtN(sum(wk, 'no_shows'))} of ${fmtN(scheduled)} scheduled`],
+    ['Gross charges', fmt$(charges), 'by date of service'],
+    ['Collections', fmt$(coll), `${fmtP(coll / (charges || 1))} of charges to date`],
+    ['Denial rate', fmtP(sum(ch, 'denied') / (sum(ch, 'lines') || 1)), `${fmtN(sum(ch, 'denied'))} denied lines`],
+    ['Open A/R', fmt$(sum(ch, 'open_ar')), 'unpaid submitted claims'],
+    ['Referral conversion', fmtP(sum(rf, 'scheduled') / (sum(rf, 'received') || 1)), `${fmtN(sum(rf, 'received'))} referrals received`],
+  ];
+  $('#tiles').innerHTML = tiles.map(t => `<div class="tile"><div class="k">${t[0]}</div><div class="v">${t[1]}</div><div class="d">${t[2]}</div></div>`).join('');
+
+  // visits by region per week
+  const weeks = [...new Set(DATA.weekly.map(r => r.week_start))].sort();
+  const regs = REGIONS.filter(r => [...ok].some(p => PREG[p] === r));
+  const series = {};
+  regs.forEach(r => series[r] = weeks.map(w => sum(wk.filter(x => x.week_start === w && PREG[x.practice_id] === r), 'completed')));
+  lineChart('#ch-visits', '#lg-visits', series, weeks);
+
+  // no-show by practice
+  const byP = [...ok].map(p => { const rows = wk.filter(r => r.practice_id === p);
+    const sc = sum(rows, 'scheduled'), ns = sum(rows, 'no_shows');
+    return {label: PNAME[p], value: ns / (sc || 1), tip: `<b>${PNAME[p]}</b><br>${fmtN(ns)} no-shows / ${fmtN(sc)} scheduled`}; })
+    .sort((a, b) => b.value - a.value);
+  barChart('#ch-noshow', byP, {fmt: fmtP, labelW: 190});
+
+  // A/R aging (ordinal blue ramp)
+  const buckets = ['0-30', '31-60', '61-90', '90+'];
+  const ag = buckets.map((b, i) => { const v = sum(DATA.aging.filter(r => ok.has(r.practice_id) && r.bucket === b), 'amount');
+    return {label: b + ' days', value: v, color: `var(--seq-${i+1})`, tip: `<b>${b} days</b><br>${fmt$(v)} open`}; });
+  barChart('#ch-aging', ag, {fmt: fmt$, labelW: 90});
+
+  // denials by reason
+  const reasons = [...new Set(DATA.denials.map(r => r.reason))];
+  const dn = reasons.map(r => { const v = sum(DATA.denials.filter(x => ok.has(x.practice_id) && x.reason === r), 'n');
+    return {label: r, value: v, tip: `<b>${r}</b><br>${fmtN(v)} denied lines`}; }).sort((a, b) => b.value - a.value);
+  barChart('#ch-denials', dn, {fmt: fmtN, labelW: 190});
+
+  // referral funnel
+  const rec = sum(rf, 'received'), sch = sum(rf, 'scheduled'), seen = sum(rf, 'seen');
+  barChart('#ch-funnel', [
+    {label: 'Received', value: rec, color: 'var(--seq-2)', tip: `<b>Received</b><br>${fmtN(rec)}`},
+    {label: 'Scheduled', value: sch, color: 'var(--seq-3)', tip: `<b>Scheduled</b><br>${fmtN(sch)} (${fmtP(sch/(rec||1))} of received)`},
+    {label: 'Seen (first visit)', value: seen, color: 'var(--seq-4)', tip: `<b>Seen</b><br>${fmtN(seen)} (${fmtP(seen/(rec||1))} of received)`},
+  ], {fmt: fmtN, labelW: 130});
+
+  // load log table (not practice-scoped: pipeline metadata)
+  $('#tb-load').innerHTML = `<table><tr><th>Source</th><th>Files</th><th>Rows</th><th>Latest extract</th></tr>` +
+    DATA.load_log.map(r => `<tr><td>${r.source}</td><td>${fmtN(r.files)}</td><td>${fmtN(r.rows_loaded)}</td><td>${r.latest_extract}</td></tr>`).join('') + `</table>`;
+
+  // practice scorecard
+  $('#tb-practice').innerHTML = `<table><tr><th>Practice</th><th>Region</th><th>Visits</th><th>No-show</th><th>Charges</th><th>Collections</th><th>Denial rate</th><th>Referral conv.</th></tr>` +
+    [...ok].map(p => { const w = wk.filter(r => r.practice_id === p), c = ch.find(r => r.practice_id === p) || {}, f = rf.find(r => r.practice_id === p) || {};
+      return `<tr><td>${PNAME[p]}</td><td>${PREG[p]}</td><td>${fmtN(sum(w,'completed'))}</td><td>${fmtP(sum(w,'no_shows')/(sum(w,'scheduled')||1))}</td><td>${fmt$(sum(w,'gross_charges'))}</td><td>${fmt$(sum(w,'collections'))}</td><td>${fmtP((c.denied||0)/(c.lines||1))}</td><td>${fmtP((f.scheduled||0)/(f.received||1))}</td></tr>`; }).join('') + `</table>`;
+}
+$('#asof').textContent = `Data through ${DATA.as_of} · ${DATA.practices.length} practices · 26 weekly extracts`;
+refreshRegionOptions();
+$('#user').addEventListener('change', () => { refreshRegionOptions(); render(); });
+$('#region').addEventListener('change', render);
+render();
+</script>
+</body>
+</html>
