@@ -10,6 +10,7 @@ extract becomes a test failure we can see, not a load crash at 2 a.m.
 from __future__ import annotations
 
 import os
+from datetime import date, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -96,6 +97,12 @@ class SnowflakeWarehouse(Warehouse):
 
     def append(self, df, schema, table):
         df = df.copy()
+        # write_pandas ships pandas datetimes as integer epochs, which Snowflake refuses to
+        # put into TIMESTAMP columns. Send them as ISO text; Snowflake casts text cleanly.
+        for c in df.columns:
+            if pd.api.types.is_datetime64_any_dtype(df[c]) or (
+                    df[c].dtype == object and len(df) and isinstance(df[c].iloc[0], (datetime, date))):
+                df[c] = df[c].map(lambda v: v.isoformat(sep=" ") if hasattr(v, "isoformat") and v == v else None)
         df.columns = [c.upper() for c in df.columns]
         self._write_pandas(self.con, df, table_name=table.upper(), schema=schema.upper(),
                            auto_create_table=True, quote_identifiers=False)
