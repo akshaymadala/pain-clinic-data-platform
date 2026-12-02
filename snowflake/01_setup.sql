@@ -23,7 +23,10 @@ create role if not exists transformer_role;  -- dbt: read RAW, write STAGING/REF
 create role if not exists bi_reader_role;    -- Power BI service account: read ANALYTICS only
 create role if not exists phi_viewer_role;   -- rare, audited: may see unmasked PHI in RAW
 
-grant role loader_role, transformer_role, bi_reader_role, phi_viewer_role to role sysadmin;
+grant role loader_role, transformer_role, bi_reader_role to role sysadmin;
+-- PHI_VIEWER_ROLE is deliberately NOT granted to SYSADMIN: admins see masked PHI too.
+-- Grant it to a named user only when there is a documented need, e.g.
+--   grant role phi_viewer_role to user <compliance_analyst>;
 
 grant usage on database pain_analytics to role loader_role;
 grant usage on database pain_analytics to role transformer_role;
