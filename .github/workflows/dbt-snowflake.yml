@@ -1,0 +1,49 @@
+# Production-style dbt run against Snowflake from CI.
+# Credentials live in GitHub repository secrets, never in code:
+#   SNOWFLAKE_ACCOUNT   e.g. ORGNAME-ACCTNAME
+#   SNOWFLAKE_PASSWORD  password for the svc_dbt service user
+# Runs on demand (Actions tab -> dbt-snowflake -> Run workflow) and every Monday after
+# the weekly load window.
+name: dbt-snowflake
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "47 11 * * 1"   # Mondays 6:47 AM Eastern, after the 6:17 load
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dbt-snowflake
+  cancel-in-progress: false
+
+jobs:
+  dbt-build:
+    runs-on: ubuntu-latest
+    env:
+      DBT_TARGET: snowflake
+      DBT_PROFILES_DIR: .
+      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+      SNOWFLAKE_USER: svc_dbt
+      SNOWFLAKE_PASSWORD: ${{ secrets.SNOWFLAKE_PASSWORD }}
+    defaults:
+      run:
+        working-directory: dbt
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Check secrets are set
+        run: |
+          if [ -z "$SNOWFLAKE_ACCOUNT" ] || [ -z "$SNOWFLAKE_PASSWORD" ]; then
+            echo "::error::Add SNOWFLAKE_ACCOUNT and SNOWFLAKE_PASSWORD under Settings > Secrets and variables > Actions"
+            exit 1
+          fi
+      - run: pip install "dbt-core>=1.10,<2" dbt-snowflake
+      - name: dbt debug (connection check)
+        run: dbt debug
+      - name: dbt build (models + tests + reconciliation)
+        run: dbt build
