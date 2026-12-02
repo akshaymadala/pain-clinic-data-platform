@@ -6,19 +6,19 @@
 -- account-level APPLY MASKING POLICY privilege.
 -- ============================================================================
 use role accountadmin;
-use schema pain_analytics.raw;
+-- Fully qualified names throughout, so the script works in any worksheet context.
 
-create masking policy if not exists mask_phi_text as (val string) returns string ->
+create masking policy if not exists pain_analytics.raw.mask_phi_text as (val string) returns string ->
     case when is_role_in_session('PHI_VIEWER_ROLE') then val else '***MASKED***' end;
 
-create masking policy if not exists mask_phi_dob as (val string) returns string ->
+create masking policy if not exists pain_analytics.raw.mask_phi_dob as (val string) returns string ->
     case when is_role_in_session('PHI_VIEWER_ROLE') then val
          when is_role_in_session('TRANSFORMER_ROLE') then val   -- needed for age band only
          else null end;
 
-alter table ecw__patients        modify column firstname  set masking policy mask_phi_text;
-alter table ecw__patients        modify column lastname   set masking policy mask_phi_text;
-alter table ecw__patients        modify column dob        set masking policy mask_phi_dob;
-alter table advancedmd__patients modify column first_name set masking policy mask_phi_text;
-alter table advancedmd__patients modify column last_name  set masking policy mask_phi_text;
-alter table advancedmd__patients modify column birth_date set masking policy mask_phi_dob;
+alter table pain_analytics.raw.ecw__patients        modify column firstname  set masking policy pain_analytics.raw.mask_phi_text;
+alter table pain_analytics.raw.ecw__patients        modify column lastname   set masking policy pain_analytics.raw.mask_phi_text;
+alter table pain_analytics.raw.ecw__patients        modify column dob        set masking policy pain_analytics.raw.mask_phi_dob;
+alter table pain_analytics.raw.advancedmd__patients modify column first_name set masking policy pain_analytics.raw.mask_phi_text;
+alter table pain_analytics.raw.advancedmd__patients modify column last_name  set masking policy pain_analytics.raw.mask_phi_text;
+alter table pain_analytics.raw.advancedmd__patients modify column birth_date set masking policy pain_analytics.raw.mask_phi_dob;

@@ -9,9 +9,8 @@
 -- then run `dbt build` again so the post-hook attaches it to the fact tables.
 -- ============================================================================
 use role sysadmin;
-use schema pain_analytics.analytics;
 
-create row access policy if not exists practice_rap as (practice_id varchar) returns boolean ->
+create row access policy if not exists pain_analytics.analytics.practice_rap as (practice_id varchar) returns boolean ->
     is_role_in_session('TRANSFORMER_ROLE')
     or is_role_in_session('PHI_VIEWER_ROLE')
     -- Power BI service account: filtering is enforced by Power BI RLS on top
@@ -22,4 +21,4 @@ create row access policy if not exists practice_rap as (practice_id varchar) ret
           and m.practice_id = practice_id
     );
 
-grant apply on row access policy practice_rap to role transformer_role;
+grant apply on row access policy pain_analytics.analytics.practice_rap to role transformer_role;
