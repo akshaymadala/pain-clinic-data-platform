@@ -13,7 +13,9 @@ create masking policy if not exists pain_analytics.raw.mask_phi_text as (val str
 
 create masking policy if not exists pain_analytics.raw.mask_phi_dob as (val string) returns string ->
     case when is_role_in_session('PHI_VIEWER_ROLE') then val
-         when is_role_in_session('TRANSFORMER_ROLE') then val   -- needed for age band only
+         -- dbt needs DOB for age bands. current_role() (not is_role_in_session) so roles that
+         -- merely inherit TRANSFORMER_ROLE, like SYSADMIN/ACCOUNTADMIN, still see it masked.
+         when current_role() = 'TRANSFORMER_ROLE' then val
          else null end;
 
 alter table pain_analytics.raw.ecw__patients        modify column firstname  set masking policy pain_analytics.raw.mask_phi_text;
