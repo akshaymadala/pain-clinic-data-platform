@@ -33,10 +33,12 @@ grant usage on warehouse transform_wh to role transformer_role;
 grant usage on warehouse bi_wh        to role bi_reader_role;
 
 -- LOADER: create/insert in RAW only
-grant usage, create table on schema pain_analytics.raw to role loader_role;
+-- write_pandas stages files through a temporary stage + file format, so those too
+grant usage, create table, create stage, create file format on schema pain_analytics.raw to role loader_role;
 grant select, insert on future tables in schema pain_analytics.raw to role loader_role;
 
 -- TRANSFORMER: read RAW, build everything downstream
+grant create schema on database pain_analytics to role transformer_role;
 grant usage on schema pain_analytics.raw to role transformer_role;
 grant select on future tables in schema pain_analytics.raw to role transformer_role;
 grant select on all tables in schema pain_analytics.raw to role transformer_role;

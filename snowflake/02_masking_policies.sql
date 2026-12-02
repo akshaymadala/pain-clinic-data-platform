@@ -2,8 +2,10 @@
 -- Dynamic data masking for PHI in RAW. Run AFTER the first load creates the tables.
 -- Only PHI_VIEWER_ROLE sees real values; everyone else (including dbt) sees a mask.
 -- dbt never needs names or exact DOB, so masking them costs nothing downstream.
+-- Run as ACCOUNTADMIN: attaching a policy to tables owned by LOADER_ROLE needs the
+-- account-level APPLY MASKING POLICY privilege.
 -- ============================================================================
-use role sysadmin;
+use role accountadmin;
 use schema pain_analytics.raw;
 
 create masking policy if not exists mask_phi_text as (val string) returns string ->

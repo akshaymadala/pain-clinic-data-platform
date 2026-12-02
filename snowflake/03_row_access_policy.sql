@@ -5,6 +5,8 @@
 --
 -- dbt rebuilds mart tables every run, which drops attached policies, so the policy is
 -- re-applied by a dbt post-hook (macros/row_access.sql). This script creates it once.
+-- Order: run AFTER the first `dbt build` (the policy reads dim_user_practice_access),
+-- then run `dbt build` again so the post-hook attaches it to the fact tables.
 -- ============================================================================
 use role sysadmin;
 use schema pain_analytics.analytics;

@@ -26,7 +26,8 @@ class Warehouse:
     def close(self) -> None: ...
 
     def bootstrap(self):
-        self.execute("create schema if not exists raw")
+        if self.kind == "duckdb":  # in Snowflake the schema comes from 01_setup.sql
+            self.execute("create schema if not exists raw")
         self.execute("""
             create table if not exists raw.load_log (
                 run_id varchar, source varchar, entity varchar, file_name varchar,
