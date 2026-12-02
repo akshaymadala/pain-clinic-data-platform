@@ -65,13 +65,14 @@ Without `make`: run the four commands in the `Makefile` in order.
           SNOWFLAKE_PASSWORD=... SNOWFLAKE_ROLE=LOADER_ROLE
    python ingestion/load.py
    ```
-4. Run `snowflake/02_masking_policies.sql` (needs the RAW tables from step 3) and `03_row_access_policy.sql`.
+4. Run `snowflake/02_masking_policies.sql` (needs the RAW tables from step 3).
 5. Transform:
    ```bash
    export DBT_TARGET=snowflake SNOWFLAKE_USER=svc_dbt SNOWFLAKE_PASSWORD=...
    cd dbt && DBT_PROFILES_DIR=. dbt build
    ```
-6. Build the Power BI report: `powerbi/README.md`.
+6. Run `snowflake/03_row_access_policy.sql`, then `dbt build` again so the policy is attached to the fact tables.
+7. Build the Power BI report: `powerbi/README.md`.
 
 ## Repository layout
 
