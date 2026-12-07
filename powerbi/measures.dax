@@ -69,10 +69,12 @@ Completed Visits WoW % = DIVIDE ( [Completed Visits] - [Completed Visits PW], [C
 Gross Charges MTD = TOTALMTD ( [Gross Charges], 'Date'[Date] )
 
 // ---------- Date table (Modeling > New table) ----------
+// Inside ADDCOLUMNS, refer to the CALENDAR column as [Date] (not 'Date'[Date]).
+// WEEKDAY(..., 3) returns 0 for Monday, so Week Start = the Monday of that week.
 // Date =
 // ADDCOLUMNS (
 //     CALENDAR ( DATE ( 2026, 1, 1 ), DATE ( 2026, 12, 31 ) ),
-//     "Week Start", 'Date'[Date] - WEEKDAY ( 'Date'[Date], 3 ),
-//     "Month", FORMAT ( 'Date'[Date], "yyyy-mm" ),
-//     "Month Name", FORMAT ( 'Date'[Date], "mmm yyyy" )
+//     "Week Start", [Date] - WEEKDAY ( [Date], 3 ),
+//     "Month", FORMAT ( [Date], "yyyy-mm" ),
+//     "Month Name", FORMAT ( [Date], "mmm yyyy" )
 // )
