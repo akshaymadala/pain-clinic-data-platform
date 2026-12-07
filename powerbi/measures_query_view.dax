@@ -1,0 +1,37 @@
+// Paste this whole file into Power BI Desktop's DAX query view (left bar, 4th icon), click Run,
+// then click "Update model: Add 25 new measures" above the DEFINE line.
+// Needs: the _Measures table and the Date table (marked as a date table) to exist first.
+DEFINE
+    MEASURE '_Measures'[Scheduled Appointments] = COUNTROWS ( fct_appointments )
+    MEASURE '_Measures'[Completed Visits] = COUNTROWS ( fct_visits )
+    MEASURE '_Measures'[New Patient Visits] = CALCULATE ( [Completed Visits], fct_visits[is_new_patient] = 1 )
+    MEASURE '_Measures'[No Shows] = SUM ( fct_appointments[is_no_show] )
+    MEASURE '_Measures'[No-Show Rate] = DIVIDE ( [No Shows], [Scheduled Appointments] )
+    MEASURE '_Measures'[Avg Booking Lead Days] = AVERAGE ( fct_appointments[booking_lead_days] )
+    MEASURE '_Measures'[Procedure Visit Mix] = DIVIDE ( CALCULATE ( [Completed Visits], fct_visits[has_procedure] = 1 ), [Completed Visits] )
+    MEASURE '_Measures'[Gross Charges] = SUM ( fct_charges[charge_amount] )
+    MEASURE '_Measures'[Collections] = SUM ( fct_charges[payment_amount] )
+    MEASURE '_Measures'[Contractual Adjustments] = SUM ( fct_charges[adjustment_amount] )
+    MEASURE '_Measures'[Net Collection Rate] =
+        VAR paid_lines = FILTER ( fct_charges, fct_charges[claim_status] = "Paid" )
+        RETURN DIVIDE (
+            SUMX ( paid_lines, fct_charges[payment_amount] ),
+            SUMX ( paid_lines, fct_charges[charge_amount] - fct_charges[adjustment_amount] )
+        )
+    MEASURE '_Measures'[Denied Lines] = SUM ( fct_charges[is_denied] )
+    MEASURE '_Measures'[Denial Rate] = DIVIDE ( [Denied Lines], COUNTROWS ( fct_charges ) )
+    MEASURE '_Measures'[Open AR] = SUM ( fct_charges[open_ar_amount] )
+    MEASURE '_Measures'[Open AR 90+ Share] = DIVIDE ( CALCULATE ( [Open AR], fct_charges[ar_aging_bucket] = "90+" ), [Open AR] )
+    MEASURE '_Measures'[Avg Days to Payment] = AVERAGE ( fct_charges[days_to_payment] )
+    MEASURE '_Measures'[Collections per Visit] = DIVIDE ( [Collections], [Completed Visits] )
+    MEASURE '_Measures'[Referrals Received] = COUNTROWS ( fct_referrals )
+    MEASURE '_Measures'[Referral Conversion Rate] = DIVIDE ( SUM ( fct_referrals[is_scheduled] ), [Referrals Received] )
+    MEASURE '_Measures'[Referral to Visit Rate] = DIVIDE ( COUNT ( fct_referrals[first_visit_date] ), [Referrals Received] )
+    MEASURE '_Measures'[Avg Days to Schedule] = AVERAGE ( fct_referrals[days_to_schedule] )
+    MEASURE '_Measures'[Open Orders] = SUM ( fct_orders[is_open] )
+    MEASURE '_Measures'[Avg Order Turnaround Days] = AVERAGE ( fct_orders[turnaround_days] )
+    MEASURE '_Measures'[Completed Visits PW] = CALCULATE ( [Completed Visits], DATEADD ( 'Date'[Date], -7, DAY ) )
+    MEASURE '_Measures'[Completed Visits WoW %] = DIVIDE ( [Completed Visits] - [Completed Visits PW], [Completed Visits PW] )
+
+EVALUATE
+    { ( [Completed Visits], [No-Show Rate], [Gross Charges], [Denial Rate], [Referral Conversion Rate] ) }
