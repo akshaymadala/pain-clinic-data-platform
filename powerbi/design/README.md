@@ -83,3 +83,58 @@ For Patient Access: referral funnel and speed to schedule. Background: `backgrou
 - One accent color for emphasis; status colors (green/amber/red) only for good/bad thresholds, always with a label.
 - No 3D, no pie charts with more than 3 slices, never two y-axes on one chart.
 - Every page filters through `dim_practice`, so the row-level security role applies everywhere.
+
+## Positions for a 1920 × 1080 page
+
+Newer Power BI Desktop versions create 16:9 pages at 1920 × 1080. Use `theme_1920.json` (fonts scaled 1.5×) and these positions instead. Header: title text box x 21, y 15, w 810, h 72 (title 28 pt, subtitle 15 pt); Page navigator x 1140, y 21, w 756, h 54.
+
+### Executive summary
+
+| Visual | Type | X | Y | W | H |
+| --- | --- | --- | --- | --- | --- |
+| Completed Visits | Card | 24 | 120 | 297 | 138 |
+| No-Show Rate | Card | 339 | 120 | 297 | 138 |
+| Gross Charges | Card | 654 | 120 | 297 | 138 |
+| Collections | Card | 969 | 120 | 297 | 138 |
+| Denial Rate | Card | 1284 | 120 | 297 | 138 |
+| Referral Conversion | Card | 1599 | 120 | 297 | 138 |
+| Completed visits per week by region | Line chart | 24 | 276 | 1158 | 396 |
+| No-show rate by practice | Clustered bar | 1200 | 276 | 696 | 396 |
+| Practice scorecard | Matrix | 24 | 690 | 1872 | 366 |
+### Operations
+
+| Visual | Type | X | Y | W | H |
+| --- | --- | --- | --- | --- | --- |
+| Filters | Slicers | 24 | 120 | 300 | 936 |
+| Scheduled | Card | 342 | 120 | 375 | 138 |
+| Completed Visits | Card | 735 | 120 | 375 | 138 |
+| No-Show Rate | Card | 1128 | 120 | 375 | 138 |
+| Avg Booking Lead Days | Card | 1521 | 120 | 375 | 138 |
+| No-show rate by practice | Clustered bar | 342 | 276 | 768 | 378 |
+| Booking lead time by visit type | Clustered column | 1128 | 276 | 768 | 378 |
+| Visits by provider | Table | 342 | 672 | 768 | 384 |
+| Open orders by category | Clustered bar | 1128 | 672 | 768 | 384 |
+### Revenue cycle
+
+| Visual | Type | X | Y | W | H |
+| --- | --- | --- | --- | --- | --- |
+| Gross Charges | Card | 24 | 120 | 360 | 138 |
+| Collections | Card | 402 | 120 | 360 | 138 |
+| Net Collection Rate | Card | 780 | 120 | 360 | 138 |
+| Denial Rate | Card | 1158 | 120 | 360 | 138 |
+| Open A/R | Card | 1536 | 120 | 360 | 138 |
+| Charges vs collections by month | Clustered column | 24 | 276 | 1158 | 390 |
+| Open A/R by age and practice | Stacked bar | 1200 | 276 | 696 | 390 |
+| Denied lines by reason | Clustered bar | 24 | 684 | 924 | 372 |
+| Denial rate by payer | Clustered bar | 966 | 684 | 930 | 372 |
+### Referrals
+
+| Visual | Type | X | Y | W | H |
+| --- | --- | --- | --- | --- | --- |
+| Referrals Received | Card | 24 | 120 | 454 | 138 |
+| Referral Conversion | Card | 496 | 120 | 454 | 138 |
+| Referral to Visit Rate | Card | 969 | 120 | 454 | 138 |
+| Avg Days to Schedule | Card | 1442 | 120 | 454 | 138 |
+| Referral funnel | Funnel | 24 | 276 | 756 | 780 |
+| Conversion by referral source | Clustered bar | 798 | 276 | 1098 | 381 |
+| Days to schedule, weekly trend | Line chart | 798 | 675 | 1098 | 381 |
