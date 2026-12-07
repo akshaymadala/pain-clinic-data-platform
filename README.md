@@ -28,6 +28,28 @@ flowchart LR
   M --> D[HTML dashboard<br/>GitHub Pages]
 ```
 
+## The Power BI report
+
+Four pages built on the dbt marts in Snowflake, with row-level security by practice and region. All numbers are synthetic.
+
+**Executive summary:** network health at a glance
+
+![Executive summary](docs/screenshots/01_executive_summary.png)
+
+**Operations:** no-shows by practice and visit type, provider workload, open orders
+
+![Operations](docs/screenshots/02_operations.png)
+
+**Revenue cycle:** charges vs collections, A/R aging, denials by reason and CPT
+
+![Revenue cycle](docs/screenshots/03_revenue_cycle.png)
+
+**Referrals:** funnel, conversion by source and practice, follow-up list
+
+![Referrals](docs/screenshots/04_referrals.png)
+
+What the data shows: three practices run at or above 10% no-shows and new patients no-show at nearly twice the rate of established ones; prior authorization is the top denial reason and procedures are denied about twice as often as office visits; about 1,000 referrals are pending or unreachable.
+
 ## What it does
 
 | Area | Implementation |
