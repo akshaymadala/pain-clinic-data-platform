@@ -16,7 +16,7 @@ Colors are a colorblind-checked categorical order (blue, orange, aqua, yellow, m
 
 ## Executive summary
 
-For CEO and board: is the network healthy this month?. Background: `backgrounds/01_executive_summary.png` · Guide: `layout-guide/01_executive_summary.png`
+For CEO and board: is the network healthy this month. Background: `backgrounds/01_executive_summary.png` · Guide: `layout-guide/01_executive_summary.png`
 
 | Visual | Type | X | Y | W | H | Fields |
 | --- | --- | --- | --- | --- | --- | --- |
